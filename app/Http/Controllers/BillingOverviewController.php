@@ -140,7 +140,11 @@ class BillingOverviewController extends Controller
         // -----------------------------------------------------------------
         // 2. UNPAID INVOICES (ACCOUNTS RECEIVABLE) & AGING
         // -----------------------------------------------------------------
-        $invoices = Invoice::with(['matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
+        /* $invoices = Invoice::with(['matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
+            ->orderBy('due_date', 'asc')
+            ->get(); */
+        $invoices = Invoice::with(['client:id,name', 'matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
+            ->whereNotIn('status', ['Queued', 'Superseded'])
             ->orderBy('due_date', 'asc')
             ->get();
 
@@ -207,8 +211,10 @@ class BillingOverviewController extends Controller
                 'id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
                 'matter_id' => $matterId,
-                'matter_name' => $invoice->matter?->name ?? 'N/A',
-                'client_name' => $invoice->matter?->client?->name ?? 'N/A',
+                /* 'matter_name' => $invoice->matter?->name ?? 'N/A',
+                'client_name' => $invoice->matter?->client?->name ?? 'N/A', */
+                'matter_name' => $invoice->matter?->name ?? ($invoice->billing_source === 'special_billing' ? "Special Billing ({$invoice->period_key})" : 'N/A'),
+                'client_name' => $invoice->client?->name ?? $invoice->matter?->client?->name ?? 'N/A',
                 'currency' => $currency,
                 'status' => $invoice->status,
                 'issue_date' => $invoice->issue_date?->toDateString(),
@@ -315,8 +321,8 @@ class BillingOverviewController extends Controller
         }
 
         // Billed & Collected MTD / YTD
-        $currencyInvoices = $allInvoices->filter(fn ($inv) => ($inv->matter?->currency ?? 'PHP') === $currency);
-
+        /* $currencyInvoices = $allInvoices->filter(fn ($inv) => ($inv->matter?->currency ?? 'PHP') === $currency); */
+        $currencyInvoices = $allInvoices->filter(fn ($inv) => ($inv->currency ?? $inv->matter?->currency ?? 'PHP') === $currency);
         $billedMtd = (float) $currencyInvoices
             ->filter(fn ($inv) => $inv->issue_date && $inv->issue_date->gte($startOfMonth))
             ->sum('total_amount');
