@@ -99,7 +99,7 @@
     <table class="header-table">
         <tr>
             <td>
-                <div class="firm-name">Ortega, Bacorro, Odulio, Calma &amp; Carbonell</div>
+                <div class="firm-name">Ortega, Bacorro, Odulio &amp; Calma</div>
                 <div class="firm-address">
                     Attorneys-at-Law<br>
                     5th and 6th Floors ALPAP 1 Bldg.<br>
