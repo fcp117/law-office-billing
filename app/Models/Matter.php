@@ -39,6 +39,8 @@ class Matter extends Model
         'fixed_fee_amount',
         'created_by',
         'modified_by',
+        'billing_contact_person',
+        'billing_address',
     ];
 
     protected $appends = [

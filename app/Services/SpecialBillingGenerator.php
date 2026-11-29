@@ -20,7 +20,7 @@ class SpecialBillingGenerator
         $date = ($targetDate ?? Carbon::today())->copy()->startOfMonth();
         $monthEnd = $date->copy()->endOfMonth();
 
-        $arrangements = RecurringArrangement::with(['client', 'beneficiary'])
+        $arrangements = RecurringArrangement::with(['client', 'matter', 'beneficiary'])
             ->where('status', 'Active')
             ->whereDate('start_date', '<=', $monthEnd)
             ->where(function ($q) use ($date) {
@@ -54,6 +54,8 @@ class SpecialBillingGenerator
             $dueBuckets[$bucketKey]['meta'] = [
                 'client_id'   => $arrangement->client_id,
                 'matter_id'   => $arrangement->matter_id,
+                'client'      => $arrangement->client,
+                'matter'      => $arrangement->matter,
                 'currency'    => $arrangement->currency,
                 'billing_day' => $arrangement->billing_day,
                 'period_key'  => $periodKey,
@@ -111,6 +113,10 @@ class SpecialBillingGenerator
                     'status'         => 'Queued',
                     'remarks'        => 'Please make checks payable to Ortega, Bacorro, Odulio, Calma & Carbonell.',
                     'created_by'     => $actorUserId,
+                    'billing_contact_person' => $meta['matter']?->billing_contact_person ?: $meta['client']?->contact_person,
+                    'billing_address'        => $meta['matter']?->billing_address ?: $meta['client']?->address,
+                    /* 'billing_contact_person' => $matter?->billing_contact_person ?: $client?->contact_person,
+                    'billing_address' => $matter?->billing_address ?: $client?->address, */
                 ]);
 
                 foreach ($preparedItems as $itemData) {

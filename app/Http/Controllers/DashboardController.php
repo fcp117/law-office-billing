@@ -187,7 +187,8 @@ class DashboardController extends Controller
             'events' => $events,
             'tasks' => $tasks,
             'matters' => $matters,
-            'clients' => $clients,
+            'clients' => Client::orderBy('name', 'asc')->get(['id', 'name', 'contact_person', 'address']),
+            /* 'clients' => $clients, */
         ]);
     }
 }

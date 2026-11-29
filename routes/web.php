@@ -66,6 +66,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('/special-billing/generate-queue', [SpecialBillingController::class, 'generateQueue'])->name('special-billing.generate');
     Route::patch('/special-billing/invoices/{invoice}/send', [SpecialBillingController::class, 'approveAndSend'])->name('special-billing.send');
     Route::patch('/special-billing/items/{item}/remit', [SpecialBillingController::class, 'remitBeneficiary'])->name('special-billing.remit');
+    Route::delete('/special-billing/invoices/{invoice}', [SpecialBillingController::class, 'destroyInvoice'])
+    ->name('special-billing.invoices.destroy');
 });
 
 Route::delete('/matters/{matter}', [MatterController::class, 'destroy'])

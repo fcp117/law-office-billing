@@ -237,6 +237,12 @@ const submitPayment = () => {
 const toggleRemittance = (item) => {
     router.patch(route('special-billing.remit', item.id), {}, { preserveScroll: true });
 };
+
+const deleteInvoice = (invoice) => {
+    if (confirm(`Delete duplicate invoice ${invoice.invoice_number} for ${invoice.client_name}? This will also remove it from firm-wide totals.`)) {
+        router.delete(route('special-billing.invoices.destroy', invoice.id), { preserveScroll: true });
+    }
+};
 </script>
 
 <template>
@@ -526,6 +532,13 @@ const toggleRemittance = (item) => {
                                             class="text-xs bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-1 rounded font-semibold hover:bg-blue-600 hover:text-white"
                                         >
                                             Record Payment
+                                        </button>
+                                        <button
+                                            v-if="inv.total_payments === 0"
+                                            @click="deleteInvoice(inv)"
+                                            class="text-xs bg-rose-50 text-rose-700 border border-rose-200 px-2.5 py-1 rounded font-semibold hover:bg-rose-600 hover:text-white"
+                                        >
+                                            Delete
                                         </button>
                                     </td>
                                 </tr>

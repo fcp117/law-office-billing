@@ -15,7 +15,7 @@ class MatterListController extends Controller
 
     return Inertia::render('Matters', [
         'matters' => $matter,
-        'clients' => Client::orderBy('name', 'asc')->get(['id', 'name']),
+        'clients' => Client::orderBy('name', 'asc')->get(['id', 'name', 'contact_person', 'address']),
         ]);
     }
 }

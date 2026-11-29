@@ -116,6 +116,8 @@ class MatterController extends Controller
             'fixed_fee_amount' => 'nullable|numeric|min:0',
             'contingency_percentage' => 'nullable|numeric|min:0',
             'settlement_judgment' => 'nullable|numeric|min:0',
+            'billing_contact_person' => 'nullable|string|max:255',
+            'billing_address' => 'nullable|string|max:1000',
         ]);
 
         $tierKey = $validated['billing_type'] === 'hourly'
@@ -133,7 +135,12 @@ class MatterController extends Controller
             'assignment_role' => $user->role,
         ]);
 
-        // 3. Send the user back so Inertia can refresh the page automatically
+        $client = Client::find($validated['client_id']);
+        
+        $validated['billing_contact_person'] = $validated['billing_contact_person'] ?: $client?->contact_person;
+        $validated['billing_address'] = $validated['billing_address'] ?: $client?->address;
+
+        // Send the user back so Inertia can refresh the page automatically
         return redirect()->back();
     }
 
@@ -200,6 +207,8 @@ class MatterController extends Controller
             'fixed_fee_amount' => 'nullable|numeric|min:0',
             'contingency_percentage' => 'nullable|numeric|min:0',
             'settlement_judgment' => 'nullable|numeric|min:0',
+            'billing_contact_person' => 'nullable|string|max:255',
+            'billing_address' => 'nullable|string|max:1000',
         ]);
 
         $tierKey = $validated['billing_type'] === 'hourly'

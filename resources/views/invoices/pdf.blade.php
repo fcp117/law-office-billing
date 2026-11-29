@@ -38,6 +38,22 @@
             ?? $invoice->matter?->client?->name
             ?? 'Valued Client';
 
+        $clientName = $invoice->client->name
+            ?? $invoice->matter?->client?->name
+            ?? 'Valued Client';
+
+        $billingContact = $invoice->billing_contact_person
+            ?? $invoice->matter?->billing_contact_person
+            ?? $invoice->client?->contact_person
+            ?? $invoice->matter?->client?->contact_person
+            ?? 'Client Billing Department';
+
+        $billingAddress = $invoice->billing_address
+            ?? $invoice->matter?->billing_address
+            ?? $invoice->client?->address
+            ?? $invoice->matter?->client?->address
+            ?? '';
+
         $matterTitle = $invoice->matter?->name
             ?? ($isSpecialBilling
                 ? 'Special Retainer / Recurring Billing' . ($invoice->period_key ? " ({$invoice->period_key})" : '')
@@ -108,14 +124,19 @@
     <div class="box">
         <table class="details-table">
             <tr>
-                <td class="bold" style="width: 15%;">FOR:</td>
-                <td style="width: 35%;">{{ $clientName }}</td>
-                <td class="bold" style="width: 15%;">{{ $isSpecialBilling ? 'ACCOUNT / FILE:' : 'MATTER FILE:' }}</td>
-                <td style="width: 35%;">{{ $matterTitle }}</td>
+                <td class="bold" style="width: 15%; vertical-align: top;">FOR:</td>
+                <td style="width: 35%; vertical-align: top;">
+                    <div class="bold">{{ $clientName }}</div>
+                    @if($billingAddress)
+                        <div style="color: #475569; margin-top: 2px;">{!! nl2br(e($billingAddress)) !!}</div>
+                    @endif
+                </td>
+                <td class="bold" style="width: 15%; vertical-align: top;">{{ $isSpecialBilling ? 'ACCOUNT / FILE:' : 'MATTER FILE:' }}</td>
+                <td style="width: 35%; vertical-align: top;">{{ $matterTitle }}</td>
             </tr>
             <tr>
                 <td class="bold">ATTENTION:</td>
-                <td>Client Billing Department</td>
+                <td>{{ $billingContact }}</td>
                 <td class="bold">{{ $isSpecialBilling ? 'BILLING PERIOD:' : 'AUTHORITY:' }}</td>
                 <td>{{ $isSpecialBilling ? ($invoice->period_key ?? 'Recurring') : ($invoice->matter?->authority ?? 'N/A') }}</td>
             </tr>

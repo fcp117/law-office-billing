@@ -111,6 +111,24 @@ const formatCurrency = (amount) => {
         })
     );
 };
+
+const billingContact = computed(
+    () =>
+        props.invoice.billing_contact_person ||
+        props.invoice.matter?.billing_contact_person ||
+        props.invoice.client?.contact_person ||
+        props.invoice.matter?.client?.contact_person ||
+        'Client Billing Department'
+);
+
+const billingAddress = computed(
+    () =>
+        props.invoice.billing_address ||
+        props.invoice.matter?.billing_address ||
+        props.invoice.client?.address ||
+        props.invoice.matter?.client?.address ||
+        ''
+);
 </script>
 
 <template>
@@ -183,16 +201,21 @@ const formatCurrency = (amount) => {
                 <div class="bg-slate-50 border border-slate-200 p-4 rounded-md">
                     <table class="w-full border-collapse text-xs">
                         <tr>
-                            <td class="font-bold text-slate-700 py-1" style="width: 15%;">FOR:</td>
-                            <td class="text-slate-800 py-1" style="width: 35%;">{{ clientName }}</td>
-                            <td class="font-bold text-slate-700 py-1" style="width: 15%;">
+                            <td class="font-bold text-slate-700 py-1 align-top" style="width: 15%;">FOR:</td>
+                            <td class="text-slate-800 py-1 align-top" style="width: 35%;">
+                                <div class="font-semibold">{{ clientName }}</div>
+                                <div v-if="billingAddress" class="text-slate-600 whitespace-pre-line mt-0.5">
+                                    {{ billingAddress }}
+                                </div>
+                            </td>
+                            <td class="font-bold text-slate-700 py-1 align-top" style="width: 15%;">
                                 {{ isSpecialBilling ? 'ACCOUNT / FILE:' : 'MATTER FILE:' }}
                             </td>
-                            <td class="text-slate-800 py-1" style="width: 35%;">{{ matterTitle }}</td>
+                            <td class="text-slate-800 py-1 align-top" style="width: 35%;">{{ matterTitle }}</td>
                         </tr>
                         <tr>
                             <td class="font-bold text-slate-700 py-1">ATTENTION:</td>
-                            <td class="text-slate-800 py-1">Client Billing Department</td>
+                            <td class="text-slate-800 py-1">{{ billingContact }}</td>
                             <td class="font-bold text-slate-700 py-1">
                                 {{ isSpecialBilling ? 'BILLING PERIOD:' : 'AUTHORITY:' }}
                             </td>

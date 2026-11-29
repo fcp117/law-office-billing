@@ -22,6 +22,8 @@ class Invoice extends Model
         'remarks',
         'created_by',
         'modified_by',
+        'billing_contact_person',
+        'billing_address',
     ];
 
     protected $casts = [
@@ -59,5 +61,17 @@ class Invoice extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function getEffectiveBillingContactAttribute(): string
+    {
+        return $this->billing_contact_person
+            ?: $this->client?->contact_person
+            ?: 'Client Billing Department';
+    }
+
+    public function getEffectiveBillingAddressAttribute(): ?string
+    {
+        return $this->billing_address ?: $this->client?->address;
     }
 }

@@ -101,6 +101,8 @@ class InvoiceController extends Controller
                 'status' => 'Sent',
                 'remarks' => $request->remarks,
                 'created_by' => $request->user()->id,
+                'billing_contact_person' => $matter->billing_contact_person ?: $matter->client?->contact_person,
+                'billing_address' => $matter->billing_address ?: $matter->client?->address,
             ]);
 
             $matter->timeEntries()->whereNull('invoice_id')->update([

@@ -106,12 +106,28 @@ class SpecialBillingController extends Controller
         return 'retainer';
     }
 
-    public function store(Request $request)
+   public function store(Request $request)
     {
         abort_unless($request->user()->role === 'Partner', 403);
 
         $validated = $this->validateArrangement($request);
         $validated['created_by'] = $request->user()->id;
+
+        if ($validated['status'] === 'Active') {
+            $duplicateExists = RecurringArrangement::where('client_id', $validated['client_id'])
+                ->where('matter_id', $validated['matter_id'] ?? null)
+                ->where('type', $validated['type'])
+                ->where('beneficiary_user_id', $validated['beneficiary_user_id'] ?? null)
+                ->where('billing_cycle', $validated['billing_cycle'])
+                ->where('amount', $validated['amount'])
+                ->where('currency', $validated['currency'])
+                ->where('status', 'Active')
+                ->exists();
+
+            if ($duplicateExists) {
+                return back()->withErrors(['message' => 'An identical active recurring arrangement already exists for this client and lawyer.']);
+            }
+        }
 
         RecurringArrangement::create($validated);
 
@@ -124,6 +140,19 @@ class SpecialBillingController extends Controller
 
         $validated = $this->validateArrangement($request);
         $validated['modified_by'] = $request->user()->id;
+
+        $duplicateExists = RecurringArrangement::where('client_id', $validated['client_id'])
+            ->where('type', $validated['type'])
+            ->where('beneficiary_user_id', $validated['beneficiary_user_id'] ?? null)
+            ->where('billing_cycle', $validated['billing_cycle'])
+            ->where('amount', $validated['amount'])
+            ->where('currency', $validated['currency'])
+            ->where('status', 'Active')
+            ->exists();
+
+        if ($duplicateExists) {
+            return back()->withErrors(['message' => 'An identical active recurring arrangement already exists for this client and lawyer.']);
+        }
 
         $arrangement->update($validated);
 
@@ -171,6 +200,28 @@ class SpecialBillingController extends Controller
         ]);
 
         return back()->with('success', "Invoice {$invoice->invoice_number} approved and marked as Sent.");
+    }
+
+    public function destroyInvoice(Request $request, Invoice $invoice)
+    {
+        abort_unless($request->user()->role === 'Partner', 403, 'Only Partners can delete special billing invoices.');
+
+        if ($invoice->billing_source !== 'special_billing') {
+            return back()->withErrors(['message' => 'Only Special Billing invoices can be deleted from this page.']);
+        }
+
+        if ($invoice->payments()->exists()) {
+            return back()->withErrors(['message' => "Cannot delete {$invoice->invoice_number} because payments have already been recorded against it."]);
+        }
+
+        $number = $invoice->invoice_number;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($invoice) {
+            $invoice->items()->delete();
+            $invoice->delete();
+        });
+
+        return back()->with('success', "Deleted duplicate invoice {$number}. All KPIs have been updated.");
     }
 
     public function remitBeneficiary(Request $request, InvoiceItem $item)

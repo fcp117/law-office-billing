@@ -18,6 +18,8 @@ const emit = defineEmits(['close']);
 
 const emptyMatter = () => ({
     client_id: '',
+    billing_contact_person: '',
+    billing_address: '',
     name: '',
     authority: '',
     status: 'Active',
@@ -46,6 +48,8 @@ watch(
         if (matter?.id) {
             form.defaults({
                 client_id: matter.client_id ?? '',
+                billing_contact_person: matter.billing_contact_person || matter.client?.contact_person || '',
+                billing_address: matter.billing_address || matter.client?.address || '',
                 name: matter.name ?? '',
                 authority: matter.authority ?? '',
                 status: matter.status ?? 'Active',
@@ -64,6 +68,21 @@ watch(
         form.clearErrors();
     },
     { immediate: true }
+);
+
+watch(
+    () => form.client_id,
+    (newClientId, oldClientId) => {
+        // Avoid overwriting custom matter billing fields when initializing an existing matter
+        if (props.matter?.id && oldClientId === undefined) return;
+        if (props.matter?.id && Number(newClientId) === Number(props.matter.client_id)) return;
+
+        const client = props.clients.find((c) => c.id === Number(newClientId));
+        if (client) {
+            form.billing_contact_person = client.contact_person || '';
+            form.billing_address = client.address || '';
+        }
+    }
 );
 
 const submit = () => {
@@ -114,6 +133,28 @@ const closeModal = () => {
                             </option>
                         </select>
                         <div v-if="form.errors.client_id" class="text-red-500 text-xs mt-1">{{ form.errors.client_id }}</div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Billing Contact Person</label>
+                        <input
+                            type="text"
+                            v-model="form.billing_contact_person"
+                            placeholder="Defaults to client's primary contact"
+                            class="w-full rounded-md border-slate-300 shadow-sm"
+                        >
+                        <div v-if="form.errors.billing_contact_person" class="text-red-500 text-xs mt-1">{{ form.errors.billing_contact_person }}</div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Billing Address</label>
+                        <textarea
+                            rows="2"
+                            v-model="form.billing_address"
+                            placeholder="Defaults to client's office address"
+                            class="w-full rounded-md border-slate-300 shadow-sm"
+                        ></textarea>
+                        <div v-if="form.errors.billing_address" class="text-red-500 text-xs mt-1">{{ form.errors.billing_address }}</div>
                     </div>
 
                     <div>
