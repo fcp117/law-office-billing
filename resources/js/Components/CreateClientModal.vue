@@ -15,7 +15,6 @@ const form = useForm({
     contact_person: '',
     contact_person_email: '',
     start_date: '',
-    retainer_amount: '',
     partner_in_charge: '',
 });
 
@@ -96,15 +95,10 @@ const closeModal = () => {
                     </div>
 
                     <div class="md:col-span-2 border-b pb-2 mb-2 mt-4">
-                        <h4 class="text-sm font-semibold text-slate-500 uppercase tracking-wider">Billing & Assignment</h4>
+                        <h4 class="text-sm font-semibold text-slate-500 uppercase tracking-wider">Assignment</h4>
                     </div>
 
-                    <div>
-                        <label class="block text-sm font-semibold text-slate-700 mb-1">Retainer Amount (Php)</label>
-                        <input type="number" step="0.01" v-model="form.retainer_amount" class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200">
-                    </div>
-
-                    <div>
+                    <div class="md:col-span-2">
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Partner-in-Charge</label>
                         <input type="text" v-model="form.partner_in_charge" class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200">
                     </div>

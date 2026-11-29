@@ -17,7 +17,6 @@ class ClientController extends Controller
             'contact_person' => 'nullable|string|max:255',
             'contact_person_email' => 'nullable|email|max:255',
             'start_date' =>  'nullable|date',
-            'retainer_amount' => 'nullable|numeric|min:0',
             'partner_in_charge' => 'nullable|string|max:255',
         ]);
 
@@ -47,7 +46,6 @@ class ClientController extends Controller
             'address' => 'nullable|string',
             'contact_person' => 'nullable|string|max:255',
             'contact_person_email' => 'nullable|email|max:255',
-            'retainer_amount' => 'nullable|numeric|min:0',
             'partner_in_charge' => 'nullable|string|max:255',
             'start_date' => 'nullable|date',
         ]);

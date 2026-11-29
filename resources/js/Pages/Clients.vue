@@ -125,10 +125,6 @@ const deleteClient = (client) => {
                                 <span class="font-medium text-slate-900 block mb-1">Partner-in-Charge</span> 
                                 {{ client.partner_in_charge || '—' }}
                             </div>
-                            <div>
-                                <span class="font-medium text-slate-900 block mb-1">Retainer Amount</span> 
-                                Php {{ parseFloat(client.retainer_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
-                            </div>
                         </div>
                     </div>
 

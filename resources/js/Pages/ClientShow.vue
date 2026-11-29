@@ -59,13 +59,6 @@ const isCreateMatterModalOpen = ref(false);
                                     <p class="text-gray-600 text-sm">{{ client?.contact_person_email }}</p>
                                 </div>
 
-                                <div class="border-t pt-4 mt-4">
-                                    <p class="text-xs text-gray-500 uppercase font-semibold">Retainer Amount</p>
-                                    <p class="text-gray-800 font-medium text-green-600">
-                                        Php {{ parseFloat(client?.retainer_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}
-                                    </p>
-                                </div>
-
                                 <div>
                                     <p class="text-xs text-gray-500 uppercase font-semibold">Partner-in-Charge</p>
                                     <p class="text-gray-800">{{ client?.partner_in_charge || 'Unassigned' }}</p>

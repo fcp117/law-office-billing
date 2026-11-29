@@ -16,7 +16,6 @@ class Client extends Model
         'contact_person',
         'contact_person_email',
         'start_date',
-        'retainer_amount',
         'partner_in_charge',
     ];
 
