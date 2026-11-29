@@ -173,7 +173,7 @@ const billingAddress = computed(
                     <tr>
                         <td class="align-top">
                             <div class="text-lg font-bold uppercase tracking-wide text-slate-900">
-                                Ortega, Bacorro, Odulio, Calma &amp; Carbonell
+                                Ortega, Bacorro, Odulio &amp; Calma
                             </div>
                             <div class="text-xs text-slate-500 mt-1 leading-relaxed">
                                 Attorneys-at-Law<br>
@@ -221,6 +221,16 @@ const billingAddress = computed(
                             </td>
                             <td class="text-slate-800 py-1">
                                 {{ isSpecialBilling ? (invoice.period_key || 'Recurring') : (invoice.matter?.authority || 'N/A') }}
+                            </td>
+                        </tr>
+                        <tr v-if="invoice.matter?.case_number || invoice.matter?.ouref || invoice.matter?.yref">
+                            <td class="font-bold text-slate-700 py-1">YOUR REF:</td>
+                            <td class="text-slate-800 py-1 font-mono">{{ invoice.matter?.yref || 'N/A' }}</td>
+                            <td class="font-bold text-slate-700 py-1">OUR REF / CASE NO.:</td>
+                            <td class="text-slate-800 py-1">
+                                <span v-if="invoice.matter?.ouref" class="font-mono">{{ invoice.matter.ouref }}</span>
+                                <span v-if="invoice.matter?.ouref && invoice.matter?.case_number"> | </span>
+                                <span v-if="invoice.matter?.case_number">{{ invoice.matter.case_number }}</span>
                             </td>
                         </tr>
                     </table>

@@ -15,6 +15,22 @@ class Matter extends Model
         'preferred' => ['label' => 'Preferred (70%)', 'percentage' => 70.00],
     ];
 
+    public const PRACTICE_AREAS = [
+        'Corporate & Commercial'   => 'CORP',
+        'Litigation & Dispute Resolution - Criminal' => 'LIT-CR',
+        'Litigation & Dispute Resolution - Civil' => 'LIT-CV',
+        'Labor & Employment'       => 'LAB',
+        'Intellectual Property'    => 'IP',
+        'Intellecual Property Litigation' => 'IPLIT',
+        'Maritime & Admiralty'     => 'MAR',
+        'Taxation'                 => 'TAX',
+        'Real Estate & Property'   => 'RE',
+        'Immigration'              => 'IMM',
+        'Administrative & Regulatory' => 'ADM',
+        'Special Projects'         => 'SP',
+        'Estate'                   => 'EST',
+    ];
+
     protected $fillable = [
         'name',
         'description',
@@ -41,6 +57,9 @@ class Matter extends Model
         'modified_by',
         'billing_contact_person',
         'billing_address',
+        'case_number',
+        'ouref',
+        'yref',
     ];
 
     protected $appends = [
@@ -138,5 +157,26 @@ class Matter extends Model
 
         $percentage = (float) ($this->billing_percentage ?? 100.00);
         return round($amount * ($percentage / 100), 2);
+    }
+
+    protected static function booted(): void
+    {
+        static::created(function (Matter $matter) {
+            if (empty($matter->ouref)) {
+                $matter->updateQuietly([
+                    'ouref' => $matter->generateOuref(),
+                ]);
+            }
+        });
+    }
+
+    public function generateOuref(): string
+    {
+        $abbr = self::PRACTICE_AREAS[$this->practice_area] ?? 'GEN';
+        $year = ($this->start_date ?? $this->created_at ?? now())->format('Y');
+        $clientPart = str_pad((string) $this->client_id, 3, '0', STR_PAD_LEFT);
+        $matterPart = str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+
+        return "{$abbr}-{$year}-{$clientPart}-{$matterPart}";
     }
 }

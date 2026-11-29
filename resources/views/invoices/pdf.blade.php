@@ -140,6 +140,16 @@
                 <td class="bold">{{ $isSpecialBilling ? 'BILLING PERIOD:' : 'AUTHORITY:' }}</td>
                 <td>{{ $isSpecialBilling ? ($invoice->period_key ?? 'Recurring') : ($invoice->matter?->authority ?? 'N/A') }}</td>
             </tr>
+            @if($invoice->matter?->case_number || $invoice->matter?->ouref || $invoice->matter?->yref)
+                <tr>
+                    <td class="bold">YOUR REF:</td>
+                    <td>{{ $invoice->matter?->yref ?? 'N/A' }}</td>
+                    <td class="bold">OUR REF / CASE NO.:</td>
+                    <td>
+                        {{ collect([$invoice->matter?->ouref, $invoice->matter?->case_number])->filter()->implode(' | ') ?: 'N/A' }}
+                    </td>
+                </tr>
+            @endif
         </table>
     </div>
 

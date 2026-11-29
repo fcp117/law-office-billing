@@ -104,10 +104,13 @@ class MatterController extends Controller
 
     public function store(Request $request)
     {
-        // Inside store(Request $request):
         $validated = $request->validate([
             'client_id' => 'required|exists:clients,id',
             'name' => 'required|string|max:255',
+            'practice_area' => ['nullable', 'string', Rule::in(array_keys(Matter::PRACTICE_AREAS))],
+            'case_number' => 'nullable|string|max:255',
+            'ouref' => 'nullable|string|max:100|unique:matters,ouref',
+            'yref' => 'nullable|string|max:255',
             'authority' => 'nullable|string|max:255',
             'status' => 'required|string|in:Active,Pending,On Hold,Completed',
             'billing_type' => 'required|string|in:hourly,fixed_rate,contingency,administrative',
@@ -127,27 +130,26 @@ class MatterController extends Controller
         $validated['billing_tier'] = $tierKey;
         $validated['billing_percentage'] = Matter::BILLING_TIERS[$tierKey]['percentage'];
 
+        $client = Client::find($validated['client_id']);
+        $validated['billing_contact_person'] = $validated['billing_contact_person'] ?: $client?->contact_person;
+        $validated['billing_address'] = $validated['billing_address'] ?: $client?->address;
+
+        // If ouref is left blank, Matter::created() will auto-generate ABBR-YYYY-CLIENT-MATTER
         $matter = Matter::create($validated);
 
         $user = $request->user();
-
         $matter->users()->attach($user->id, [
             'assignment_role' => $user->role,
         ]);
 
-        $client = Client::find($validated['client_id']);
-        
-        $validated['billing_contact_person'] = $validated['billing_contact_person'] ?: $client?->contact_person;
-        $validated['billing_address'] = $validated['billing_address'] ?: $client?->address;
-
-        // Send the user back so Inertia can refresh the page automatically
         return redirect()->back();
     }
 
     public function statement($id)
     {
         $user = auth()->user();
-        $matter = $user->matters()->with(['client', 'invoices.payments'])->findOrFail($id);
+        $query = $user->role === 'Partner' ? Matter::query() : $user->matters();
+        $matter = $query->with(['client', 'invoices.payments'])->findOrFail($id);
 
         // Transform invoices and filter out fully paid ones (balance_due <= 0)
         $filteredInvoices = $matter->invoices->map(function ($invoice) {
@@ -172,7 +174,8 @@ class MatterController extends Controller
     public function downloadStatementPdf($id)
     {
         $user = auth()->user();
-        $matter = $user->matters()->with(['client', 'invoices.payments'])->findOrFail($id);
+        $query = $user->role === 'Partner' ? Matter::query() : $user->matters();
+        $matter = $query->with(['client', 'invoices.payments'])->findOrFail($id);
 
         // Transform invoices and filter out fully paid ones (balance_due <= 0)
         $filteredInvoices = $matter->invoices->map(function ($invoice) {
@@ -199,6 +202,10 @@ class MatterController extends Controller
         $validated = $request->validate([
             'client_id' => 'required|exists:clients,id',
             'name' => 'required|string|max:255',
+            'practice_area' => ['nullable', 'string', Rule::in(array_keys(Matter::PRACTICE_AREAS))],
+            'case_number' => 'nullable|string|max:255',
+            'ouref' => ['nullable', 'string', 'max:100', Rule::unique('matters', 'ouref')->ignore($matter->id)],
+            'yref' => 'nullable|string|max:255',
             'authority' => 'nullable|string|max:255',
             'status' => 'required|string|in:Active,Pending,On Hold,Completed',
             'billing_type' => 'required|string|in:hourly,fixed_rate,contingency,administrative',
@@ -218,6 +225,12 @@ class MatterController extends Controller
         $validated['billing_tier'] = $tierKey;
         $validated['billing_percentage'] = Matter::BILLING_TIERS[$tierKey]['percentage'];
 
+        if (empty($validated['ouref'])) {
+            $matter->practice_area = $validated['practice_area'] ?? $matter->practice_area;
+            $matter->client_id = $validated['client_id'];
+            $validated['ouref'] = $matter->generateOuref();
+        }
+        
         $matter->update($validated);
 
         return redirect()->back()->with('success', 'Matter updated successfully.');

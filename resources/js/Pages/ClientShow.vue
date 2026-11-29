@@ -87,7 +87,10 @@ const isCreateMatterModalOpen = ref(false);
                                                 </Link>
                                                 <div class="text-sm text-gray-500 mt-1 flex space-x-4">
                                                     <span>Status: <span class="font-medium text-gray-700">{{ matter.status }}</span></span>
+                                                    <span>Case Number: <span class="font-medium text-gray-700">{{ matter.case_number || 'N/A' }}</span></span>
                                                     <span>Authority: <span class="font-medium text-gray-700">{{ matter.authority || 'N/A' }}</span></span>
+                                                    <span>Our Ref: <span class="font-medium text-gray-700">{{ matter.ouref || 'N/A' }}</span></span>
+                                                    <span>Practice Area: <span class="font-medium text-gray-700">{{ matter.practice_area || 'N/A' }}</span></span>
                                                 </div>
                                             </div>
                                         <!--<div>

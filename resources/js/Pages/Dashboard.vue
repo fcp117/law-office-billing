@@ -349,6 +349,8 @@ const getCurrencyMetric = (metric, currency) => {
                                             </span>
                                         </div>
                                         <div class="font-semibold text-gray-600 text-sm break-words mt-0.5">{{ matter.client?.name }}</div>
+                                        <div class="font-semibold text-gray-600 text-sm break-words mt-0.5">{{ matter.ouref }}</div>
+                                        <div class="font-semibold text-gray-600 text-sm break-words mt-0.5">{{ matter.case_number }}</div>
                                         <div class="text-xs text-gray-500 mt-2 flex flex-wrap justify-between items-center gap-2">
                                             <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                                                 <span class="break-words">{{ matter.authority }}</span>

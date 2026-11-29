@@ -281,6 +281,12 @@ const deleteMatter = () => {
                             <h1 class="text-3xl font-bold">{{ matter.name }}</h1>
                             <p class="mt-2 text-gray-300">Client: {{ matter.client.name }} | Authority: {{ matter.authority }}</p>
 
+                            <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
+                                <span v-if="matter.case_number"><strong>Case No.:</strong> {{ matter.case_number }}</span>
+                                <span v-if="matter.ouref"><strong>Our Ref:</strong> <span class="font-mono">{{ matter.ouref }}</span></span>
+                                <span v-if="matter.yref"><strong>Your Ref:</strong> <span class="font-mono">{{ matter.yref }}</span></span>
+                            </div>
+
                             <!-- Billing Information Summary -->
                             <div class="mt-4 p-3 bg-slate-700/50 rounded border border-slate-600 inline-flex flex-wrap items-center gap-y-2 text-sm">
                                 <span>

@@ -21,7 +21,9 @@ const filteredMatters = computed(() => {
     }
     const lowerCaseQuery = searchQuery.value.toLowerCase();
     return props.matters.filter((matter) =>
-        matter.name.toLowerCase().includes(lowerCaseQuery)
+    [matter.name, matter.case_number, matter.ouref, matter.yref, matter.client?.name]
+        .filter(Boolean)
+        .some((field) => field.toLowerCase().includes(lowerCaseQuery))
     );
 });
 </script>
@@ -88,16 +90,24 @@ const filteredMatters = computed(() => {
                         <!-- Card Details arranged horizontally on larger screens -->
                         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-sm text-slate-600">
                             <div>
+                                <span class="font-medium text-slate-900 block mb-1">Case Number</span>
+                                {{ matter.case_number }}
+                            </div>
+                            <div>
+                                <span class="font-medium text-slate-900 block mb-1">Ouref</span>
+                                {{ matter.ouref }}
+                            </div>
+                            <div>
+                                <span class="font-medium text-slate-900 block mb-1">Yref</span>
+                                {{ matter.yref }}
+                            </div>
+                            <div>
                                 <span class="font-medium text-slate-900 block mb-1">Client</span>
                                 {{ matter.client.name }}
                             </div>
                             <div>
                                 <span class="font-medium text-slate-900 block mb-1">Practice Area</span>
                                 {{ matter.practice_area }}
-                            </div>
-                            <div>
-                                <span class="font-medium text-slate-900 block mb-1">Type</span>
-                                {{ matter.type }}
                             </div>
                             <div>
                                 <span class="font-medium text-slate-900 block mb-1">Description</span>

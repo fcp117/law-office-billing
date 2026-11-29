@@ -14,6 +14,22 @@ const props = defineProps({
     },
 });
 
+const practiceAreaOptions = [
+    { label: 'Corporate & Commercial (CORP)', value: 'Corporate & Commercial' },
+    { label: 'Litigation & Dispute Resolution - Criminal (LIT-CR)', value: 'Litigation & Dispute Resolution - Criminal' },
+    { label: 'Litigation & Dispute Resolution - Civil (LIT-CV)', value: 'Litigation & Dispute Resolution - Civil' },
+    { label: 'Labor & Employment (LAB)', value: 'Labor & Employment' },
+    { label: 'Intellectual Property (IP)', value: 'Intellectual Property' },
+    { label: 'Intellectual Property Litigation (IPLIT)', value: 'Intellectual Property Litigation' },
+    { label: 'Maritime & Admiralty (MAR)', value: 'Maritime & Admiralty' },
+    { label: 'Taxation (TAX)', value: 'Taxation' },
+    { label: 'Real Estate & Property (RE)', value: 'Real Estate & Property' },
+    { label: 'Immigration (IMM)', value: 'Immigration' },
+    { label: 'Administrative & Regulatory (ADM)', value: 'Administrative & Regulatory' },
+    { label: 'Special Projects (SP)', value: 'Special Projects' },
+    { label: 'Estate (EST)', value: 'Estate' },
+];
+
 const emit = defineEmits(['close']);
 
 const emptyMatter = () => ({
@@ -29,6 +45,10 @@ const emptyMatter = () => ({
     fixed_fee_amount: '',
     contingency_percentage: '',
     settlement_judgment: '',
+    practice_area: 'Litigation & Dispute Resolution',
+    case_number: '',
+    ouref: '',
+    yref: '',
 });
 
 const form = useForm(emptyMatter());
@@ -59,6 +79,10 @@ watch(
                 contingency_percentage: matter.contingency_percentage ?? '',
                 settlement_judgment: matter.settlement_judgment ?? '',
                 billing_tier: matter.billing_tier ?? 'standard',
+                practice_area: matter.practice_area ?? '',
+                case_number: matter.case_number ?? '',
+                ouref: matter.ouref ?? '',
+                yref: matter.yref ?? '',
             });
         } else {
             form.defaults(emptyMatter());
@@ -161,6 +185,50 @@ const closeModal = () => {
                         <label class="block text-sm font-semibold text-slate-700 mb-1">Matter / Case Title *</label>
                         <input type="text" v-model="form.name" placeholder="e.g. Smith vs. Jones" class="w-full rounded-md border-slate-300 shadow-sm">
                         <div v-if="form.errors.name" class="text-red-500 text-xs mt-1">{{ form.errors.name }}</div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Practice Area</label>
+                            <select v-model="form.practice_area" class="w-full rounded-md border-slate-300 shadow-sm">
+                                <option value="">Select practice area...</option>
+                                <option v-for="pa in practiceAreaOptions" :key="pa.value" :value="pa.value">
+                                    {{ pa.label }}
+                                </option>
+                            </select>
+                            <div v-if="form.errors.practice_area" class="text-red-500 text-xs mt-1">{{ form.errors.practice_area }}</div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Case / Docket Number</label>
+                            <input type="text" v-model="form.case_number" placeholder="e.g. Civil Case No. R-QZN-26-01234" class="w-full rounded-md border-slate-300 shadow-sm">
+                            <div v-if="form.errors.case_number" class="text-red-500 text-xs mt-1">{{ form.errors.case_number }}</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Our Ref (Ouref)</label>
+                            <input
+                                type="text"
+                                v-model="form.ouref"
+                                placeholder="Auto-generated if left blank"
+                                class="w-full rounded-md border-slate-300 shadow-sm font-mono text-sm"
+                            >
+                            <p class="mt-1 text-[11px] text-slate-500">Leave blank to auto-generate (ABBR-YYYY-CLIENT-MATTER).</p>
+                            <div v-if="form.errors.ouref" class="text-red-500 text-xs mt-1">{{ form.errors.ouref }}</div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-semibold text-slate-700 mb-1">Client Ref (Yref)</label>
+                            <input
+                                type="text"
+                                v-model="form.yref"
+                                placeholder="Client's internal reference"
+                                class="w-full rounded-md border-slate-300 shadow-sm font-mono text-sm"
+                            >
+                            <div v-if="form.errors.yref" class="text-red-500 text-xs mt-1">{{ form.errors.yref }}</div>
+                        </div>
                     </div>
 
                     <div>

@@ -14,6 +14,17 @@ const formatCurrency = (amt) =>
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });
+
+const billingContact = computed(
+    () =>
+        props.matter?.billing_contact_person ||
+        props.matter?.client?.contact_person ||
+        'Client Billing Department'
+);
+
+const billingAddress = computed(
+    () => props.matter?.billing_address || props.matter?.client?.address || ''
+);
 </script>
 
 <template>
@@ -33,11 +44,25 @@ const formatCurrency = (amt) =>
 
         <div class="py-12 max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
             <!-- Client Info Header Section -->
-            <div class="bg-white p-6 rounded-lg shadow">
+            <div class="bg-white p-6 rounded-lg shadow space-y-1.5">
                 <h3 class="text-lg font-bold text-slate-900">Client: {{ matter.client?.name || 'N/A' }}</h3>
-                <p class="text-sm text-gray-600 mt-1">
+                <p v-if="billingAddress" class="text-sm text-slate-600 whitespace-pre-line">
+                    {{ billingAddress }}
+                </p>
+                <p class="text-sm text-slate-600">
+                    <span class="font-semibold text-slate-700">Attention:</span> {{ billingContact }}
+                </p>
+                <p class="text-sm text-gray-600 pt-1">
                     Matter File: {{ matter.name }} | Authority: {{ matter.authority || 'N/A' }} | Currency: {{ currency }}
                 </p>
+                <div
+                    v-if="matter.case_number || matter.ouref || matter.yref"
+                    class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 pt-1"
+                >
+                    <span v-if="matter.case_number"><strong>Case No.:</strong> {{ matter.case_number }}</span>
+                    <span v-if="matter.ouref"><strong>Our Ref:</strong> <span class="font-mono">{{ matter.ouref }}</span></span>
+                    <span v-if="matter.yref"><strong>Your Ref:</strong> <span class="font-mono">{{ matter.yref }}</span></span>
+                </div>
             </div>
 
             <!-- Invoices Table -->

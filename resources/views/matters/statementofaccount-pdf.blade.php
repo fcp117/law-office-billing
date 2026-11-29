@@ -128,9 +128,32 @@
         </div>
 
         <!-- Client & Matter Info -->
+        @php
+            $billingContact = $matter->billing_contact_person ?: ($matter->client?->contact_person ?? 'Client Billing Department');
+            $billingAddress = $matter->billing_address ?: $matter->client?->address;
+        @endphp
         <div class="client-info">
             <h3>Client: {{ $matter->client->name ?? 'N/A' }}</h3>
-            <p>Matter File: {{ $matter->name }} &nbsp;|&nbsp; Authority: {{ $matter->authority ?? 'N/A' }}</p>
+            @if($billingAddress)
+                <p style="margin-top: 2px;">{!! nl2br(e($billingAddress)) !!}</p>
+            @endif
+            <p style="margin-top: 4px;">Attention: {{ $billingContact }}</p>
+            <p style="margin-top: 6px;">Matter File: {{ $matter->name }} &nbsp;|&nbsp; Authority: {{ $matter->authority ?? 'N/A' }}</p>
+            @if($matter->case_number || $matter->ouref || $matter->yref)
+                <p style="margin-top: 4px;">
+                    @if($matter->case_number)
+                        <strong>Case No.:</strong> {{ $matter->case_number }}
+                    @endif
+                    @if($matter->case_number && ($matter->ouref || $matter->yref)) &nbsp;|&nbsp; @endif
+                    @if($matter->ouref)
+                        <strong>Our Ref:</strong> {{ $matter->ouref }}
+                    @endif
+                    @if($matter->ouref && $matter->yref) &nbsp;|&nbsp; @endif
+                    @if($matter->yref)
+                        <strong>Your Ref:</strong> {{ $matter->yref }}
+                    @endif
+                </p>
+            @endif
         </div>
 
         <!-- Invoices Table -->
