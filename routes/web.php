@@ -116,6 +116,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/lawyer-rates/{lawyerRate}', [LawyerRateController::class, 'destroy'])->name('lawyer-rates.destroy');
     Route::get('/billing-overview', [BillingOverviewController::class, 'index'])
     ->name('billing.overview');
+    Route::post('/invoices/{invoice}/dispute', [InvoiceController::class, 'markDisputed'])->name('invoices.dispute');
+    Route::patch('/invoices/{invoice}/adjust', [InvoiceController::class, 'adjust'])->name('invoices.adjust');
+    Route::post('/invoices/{invoice}/revise', [InvoiceController::class, 'revise'])->name('invoices.revise');
 });
 
 Route::post('/matters/{matter}/invoices', [InvoiceController::class, 'store'])->name('invoices.store');

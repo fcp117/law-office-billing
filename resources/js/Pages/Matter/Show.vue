@@ -208,34 +208,110 @@ const deleteEvent = (event) => {
 };
 
 // ==========================================
-// 4. GENERATE INVOICE LOGIC
+// 4. GENERATE INVOICE LOGIC & MODAL
 // ==========================================
+const billingType = computed(() => (props.matter.billing_type || '').toLowerCase());
+const isHourlyMatter = computed(() => billingType.value === 'hourly');
+const isContingencyMatter = computed(() => billingType.value === 'contingency');
+const tierKey = computed(() => (props.matter.billing_tier || 'standard').toLowerCase());
+const isPriorityMatter = computed(() => isHourlyMatter.value && tierKey.value === 'priority');
+
+const unbilledTimeEntries = computed(() =>
+    (props.matter.time_entries || []).filter(
+        (e) => e.invoice_id === null && !e.is_written_off
+    )
+);
+
 const unapprovedHourlyCount = computed(() => {
-    if ((props.matter.billing_type || '').toLowerCase() !== 'hourly') return 0;
-    return (props.matter.time_entries || []).filter(
-        (e) => e.invoice_id === null && e.approved_hours === null
-    ).length;
+    if (!isHourlyMatter.value) return 0;
+    return unbilledTimeEntries.value.filter((e) => e.approved_hours === null).length;
 });
 
-const generateInvoice = () => {
-    if (confirm('Generate an invoice for all unbilled time entries?')) {
-        const today = new Date();
-        const dueDate = new Date();
-        dueDate.setDate(today.getDate() + 30);
+const isGenerateInvoiceModalOpen = ref(false);
 
-        router.post(
-            route('invoices.store', props.matter.id),
-            {
-                issue_date: today.toISOString().split('T')[0],
-                due_date: dueDate.toISOString().split('T')[0],
-                remarks: 'Thank you for your business.',
-            },
-            {
-                preserveScroll: true,
-            }
-        );
-    }
+const todayStr = () => new Date().toISOString().split('T')[0];
+const plusDaysStr = (days) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString().split('T')[0];
 };
+
+const invoiceForm = useForm({
+    issue_date: todayStr(),
+    due_date: plusDaysStr(30),
+    remarks: 'Thank you for your business.',
+    discretionary_amount: '',
+    adjustment_remarks: '',
+    settlement_judgment: props.matter.settlement_judgment || '',
+});
+
+const openGenerateInvoiceModal = () => {
+    invoiceForm.issue_date = todayStr();
+    invoiceForm.due_date = plusDaysStr(30);
+    invoiceForm.remarks = 'Thank you for your business.';
+    invoiceForm.discretionary_amount = '';
+    invoiceForm.adjustment_remarks = '';
+    invoiceForm.settlement_judgment = props.matter.settlement_judgment || '';
+    invoiceForm.clearErrors();
+    isGenerateInvoiceModalOpen.value = true;
+};
+
+const closeGenerateInvoiceModal = () => {
+    isGenerateInvoiceModalOpen.value = false;
+};
+
+const submitGenerateInvoice = () => {
+    invoiceForm.post(route('invoices.store', props.matter.id), {
+        preserveScroll: true,
+        onSuccess: () => closeGenerateInvoiceModal(),
+    });
+};
+
+// Live Preview Calculations inside Generate Invoice Modal
+const previewHours = computed(() =>
+    unbilledTimeEntries.value.reduce(
+        (sum, e) => sum + Number(e.approved_hours ?? e.hours ?? 0),
+        0
+    )
+);
+
+const previewGrossFees = computed(() => {
+    if (billingType.value === 'fixed_rate') {
+        return Number(props.matter.fixed_fee_amount || 0);
+    }
+    if (billingType.value === 'contingency') {
+        const settlement = Number(invoiceForm.settlement_judgment || props.matter.settlement_judgment || 0);
+        const pct = Number(props.matter.contingency_percentage || 0);
+        return Math.round(settlement * (pct / 100) * 100) / 100;
+    }
+    if (isHourlyMatter.value) {
+        return unbilledTimeEntries.value.reduce((sum, e) => {
+            const hrs = Number(e.approved_hours ?? e.hours ?? 0);
+            return sum + Math.round(hrs * Number(e.hourly_rate || 0) * 100) / 100;
+        }, 0);
+    }
+    return 0;
+});
+
+const previewTierAdjustedFees = computed(() => {
+    if (!isHourlyMatter.value) return previewGrossFees.value;
+    const pct = Number(props.matter.billing_percentage ?? 100);
+    return Math.round(previewGrossFees.value * (pct / 100) * 100) / 100;
+});
+
+const previewSubtotalFees = computed(() => {
+    if (!isHourlyMatter.value) return previewGrossFees.value;
+    const adj = Number(invoiceForm.discretionary_amount || 0);
+    if (isPriorityMatter.value) {
+        return Math.round((previewTierAdjustedFees.value + adj) * 100) / 100;
+    }
+    return Math.max(0, Math.round((previewTierAdjustedFees.value - adj) * 100) / 100);
+});
+
+const previewVatAmount = computed(() => Math.round(previewSubtotalFees.value * 0.12 * 100) / 100);
+const previewTotalAmount = computed(
+    () => Math.round((previewSubtotalFees.value + previewVatAmount.value) * 100) / 100
+);
 
 // ==========================================
 // 5. CREATE AND EDIT MATTERS
@@ -322,7 +398,6 @@ const deleteMatter = () => {
                                     </span>
                                 </template>
 
-                                <!-- Inside the Billing Information Summary box -->
                                 <template v-if="matter.billing_type === 'hourly'">
                                     <span class="text-gray-400 border-l border-slate-500 pl-4">Rate Tier:</span>
                                     <span
@@ -521,7 +596,7 @@ const deleteMatter = () => {
                         </button>
                         <button
                             v-if="isPartner"
-                            @click="generateInvoice"
+                            @click="openGenerateInvoiceModal"
                             class="bg-blue-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-blue-700 transition"
                         >
                             Generate Invoice
@@ -554,7 +629,10 @@ const deleteMatter = () => {
                             <tr v-for="entry in matter.time_entries" :key="entry.id" class="border-b hover:bg-slate-50/70">
                                 <td class="p-3 font-medium">
                                     {{ entry.user?.name || 'Unknown User' }}
-                                    <span v-if="entry.invoice_id" class="ml-1.5 inline-block px-2 py-0.5 text-[10px] font-semibold rounded bg-slate-200 text-slate-700">
+                                    <span v-if="entry.is_written_off" class="ml-1.5 inline-block px-2 py-0.5 text-[10px] font-semibold rounded bg-rose-100 text-rose-700">
+                                        Written Off
+                                    </span>
+                                    <span v-else-if="entry.invoice_id" class="ml-1.5 inline-block px-2 py-0.5 text-[10px] font-semibold rounded bg-slate-200 text-slate-700">
                                         Billed
                                     </span>
                                 </td>
@@ -564,8 +642,8 @@ const deleteMatter = () => {
 
                                 <!-- Inline Approved Hours Column -->
                                 <td class="p-3 text-right whitespace-nowrap">
-                                    <!-- Partner Inline Editor (shown when unapproved OR actively editing inline) -->
-                                    <template v-if="isPartner && entry.invoice_id === null && matter.status !== 'Completed' && (entry.approved_hours === null || inlineEditingId === entry.id)">
+                                    <!-- Partner Inline Editor -->
+                                    <template v-if="isPartner && entry.invoice_id === null && !entry.is_written_off && matter.status !== 'Completed' && (entry.approved_hours === null || inlineEditingId === entry.id)">
                                         <div class="inline-flex items-center justify-end gap-1.5">
                                             <input
                                                 type="number"
@@ -603,7 +681,7 @@ const deleteMatter = () => {
                                         <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 font-mono">
                                             {{ Number(entry.approved_hours).toFixed(2) }}
                                             <button
-                                                v-if="isPartner && entry.invoice_id === null && matter.status !== 'Completed'"
+                                                v-if="isPartner && entry.invoice_id === null && !entry.is_written_off && matter.status !== 'Completed'"
                                                 type="button"
                                                 @click="startInlineEdit(entry)"
                                                 title="Edit approved hours inline"
@@ -674,7 +752,12 @@ const deleteMatter = () => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="invoice in matter.invoices" :key="invoice.id" class="border-b hover:bg-slate-50/70">
+                            <tr
+                                v-for="invoice in matter.invoices"
+                                :key="invoice.id"
+                                class="border-b hover:bg-slate-50/70"
+                                :class="{ 'opacity-60 bg-slate-50/50': invoice.status === 'Superseded' }"
+                            >
                                 <td class="p-3 font-medium whitespace-nowrap">
                                     <Link :href="route('invoices.show', invoice.id)" class="text-blue-600 hover:text-blue-800 hover:underline">
                                         {{ invoice.invoice_number }}
@@ -687,6 +770,8 @@ const deleteMatter = () => {
                                         :class="{
                                             'bg-green-100 text-green-800': invoice.status === 'Paid',
                                             'bg-blue-100 text-blue-800': invoice.status === 'Sent',
+                                            'bg-rose-100 text-rose-800': invoice.status === 'Disputed',
+                                            'bg-slate-200 text-slate-700': invoice.status === 'Superseded',
                                             'bg-slate-100 text-slate-800': invoice.status === 'Draft',
                                         }"
                                     >
@@ -700,19 +785,26 @@ const deleteMatter = () => {
                                     {{ formatCurrency(invoice.total_payments) }}
                                 </td>
                                 <td class="p-3 text-right font-medium text-slate-800 whitespace-nowrap">
-                                    {{ formatCurrency(invoice.balance_due) }}
+                                    {{ invoice.status === 'Superseded' ? formatCurrency(0) : formatCurrency(invoice.balance_due) }}
                                 </td>
                                 <td class="p-3 text-right whitespace-nowrap">
+                                    <span v-if="invoice.status === 'Superseded'" class="text-xs text-slate-400 italic">
+                                        Superseded
+                                    </span>
                                     <button
-                                        v-if="invoice.status !== 'Paid'"
+                                        v-else-if="invoice.status !== 'Paid'"
                                         @click="openPaymentModal(invoice)"
                                         class="text-sm bg-blue-50 text-blue-600 px-3 py-1 rounded border border-blue-200 hover:bg-blue-600 hover:text-white font-semibold transition"
                                     >
                                         Record Payment
                                     </button>
-                                    <button v-else class="text-sm text-slate-500 hover:text-slate-800 underline transition">
+                                    <Link
+                                        v-else
+                                        :href="route('invoices.show', invoice.id)"
+                                        class="text-sm text-slate-500 hover:text-slate-800 underline transition"
+                                    >
                                         View Receipt
-                                    </button>
+                                    </Link>
                                 </td>
                             </tr>
                         </tbody>
@@ -735,6 +827,175 @@ const deleteMatter = () => {
             </div>
         </div>
     </AuthenticatedLayout>
+
+    <!-- Generate Invoice Modal -->
+    <div
+        v-if="isGenerateInvoiceModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 bg-opacity-50 backdrop-blur-sm transition-opacity p-4"
+    >
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
+            <div class="bg-slate-50 px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800">Generate Invoice</h3>
+                    <p class="text-xs text-slate-500">
+                        {{ matter.name }}
+                        <span v-if="isHourlyMatter"> — {{ matter.billing_tier_label || 'Standard (100%)' }}</span>
+                    </p>
+                </div>
+                <button @click="closeGenerateInvoiceModal" class="text-slate-400 hover:text-red-500">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <form @submit.prevent="submitGenerateInvoice" class="p-6 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Issue Date</label>
+                        <input
+                            type="date"
+                            v-model="invoiceForm.issue_date"
+                            required
+                            class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                        />
+                        <div v-if="invoiceForm.errors.issue_date" class="text-red-500 text-xs mt-1">
+                            {{ invoiceForm.errors.issue_date }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Due Date</label>
+                        <input
+                            type="date"
+                            v-model="invoiceForm.due_date"
+                            required
+                            class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                        />
+                        <div v-if="invoiceForm.errors.due_date" class="text-red-500 text-xs mt-1">
+                            {{ invoiceForm.errors.due_date }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Contingency Settlement / Judgment Override -->
+                <div v-if="isContingencyMatter">
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">
+                        Settlement / Judgment Amount ({{ currencySymbol }} {{ matterCurrency }})
+                    </label>
+                    <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        v-model="invoiceForm.settlement_judgment"
+                        required
+                        class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                    />
+                </div>
+
+                <!-- Hourly Tier Surcharge (Priority) or Discretionary Discount (Standard/Select/Preferred) -->
+                <div v-if="isHourlyMatter" class="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-800">
+                            {{
+                                isPriorityMatter
+                                    ? `Discretionary Priority Surcharge (${currencySymbol} ${matterCurrency}, Optional)`
+                                    : `Discretionary Fee Discount (${currencySymbol} ${matterCurrency}, Optional)`
+                            }}
+                        </label>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            <template v-if="isPriorityMatter">
+                                Added on top of the 120% Priority computation and rolled into a single Professional Fees total (line-item rates hidden from client).
+                            </template>
+                            <template v-else>
+                                Displayed as a separate "Discretionary Fee Discount" line item before 12% VAT.
+                            </template>
+                        </p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                v-model="invoiceForm.discretionary_amount"
+                                placeholder="0.00"
+                                class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                            />
+                            <div v-if="invoiceForm.errors.discretionary_amount" class="text-red-500 text-xs mt-1">
+                                {{ invoiceForm.errors.discretionary_amount }}
+                            </div>
+                        </div>
+
+                        <div v-if="!isPriorityMatter">
+                            <input
+                                type="text"
+                                v-model="invoiceForm.adjustment_remarks"
+                                placeholder="Discount note (optional)"
+                                class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Calculation Preview -->
+                <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 text-xs space-y-1.5">
+                    <div class="font-bold uppercase tracking-wider text-slate-500 mb-1">Billing Preview</div>
+                    <div v-if="isHourlyMatter" class="flex justify-between text-slate-600">
+                        <span>Unbilled Time Entries ({{ unbilledTimeEntries.length }} entries / {{ previewHours.toFixed(2) }} hrs):</span>
+                        <span>{{ formatCurrency(previewGrossFees) }}</span>
+                    </div>
+                    <div v-if="isHourlyMatter && Number(matter.billing_percentage ?? 100) !== 100" class="flex justify-between text-slate-600">
+                        <span>Tier-Adjusted Fees ({{ matter.billing_percentage }}%):</span>
+                        <span>{{ formatCurrency(previewTierAdjustedFees) }}</span>
+                    </div>
+                    <div v-if="isHourlyMatter && Number(invoiceForm.discretionary_amount || 0) > 0" class="flex justify-between" :class="isPriorityMatter ? 'text-amber-700' : 'text-emerald-700'">
+                        <span>{{ isPriorityMatter ? 'Priority Surcharge:' : 'Discretionary Discount:' }}</span>
+                        <span>{{ isPriorityMatter ? '+' : '-' }}{{ formatCurrency(invoiceForm.discretionary_amount) }}</span>
+                    </div>
+                    <div class="flex justify-between text-slate-700 font-medium pt-1 border-t border-slate-200">
+                        <span>Net Professional Fees:</span>
+                        <span>{{ formatCurrency(previewSubtotalFees) }}</span>
+                    </div>
+                    <div class="flex justify-between text-slate-600">
+                        <span>12% VAT:</span>
+                        <span>{{ formatCurrency(previewVatAmount) }}</span>
+                    </div>
+                    <div class="flex justify-between text-slate-900 font-bold text-sm pt-1 border-t border-slate-300">
+                        <span>Estimated Total:</span>
+                        <span>{{ formatCurrency(previewTotalAmount) }}</span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">Remarks / Payment Instructions</label>
+                    <textarea
+                        rows="2"
+                        v-model="invoiceForm.remarks"
+                        class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring focus:ring-blue-200 text-sm"
+                    />
+                </div>
+
+                <div class="flex justify-end space-x-3 pt-2">
+                    <button
+                        type="button"
+                        @click="closeGenerateInvoiceModal"
+                        class="px-4 py-2 bg-slate-100 text-slate-700 font-medium rounded-md hover:bg-slate-200 transition text-sm"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="invoiceForm.processing"
+                        class="px-4 py-2 bg-blue-600 text-white font-medium rounded-md hover:bg-blue-700 transition disabled:opacity-50 text-sm"
+                    >
+                        {{ invoiceForm.processing ? 'Generating...' : 'Generate Invoice' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
     <!-- Record Payment Modal -->
     <div v-if="isPaymentModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900 bg-opacity-50 backdrop-blur-sm transition-opacity">

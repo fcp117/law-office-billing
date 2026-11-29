@@ -8,29 +8,37 @@ class Invoice extends Model
 {
     protected $fillable = [
         'matter_id',
-        'client_id',
+        'parent_invoice_id',
         'invoice_number',
-        'currency',
-        'billing_source',
-        'period_key',
         'billing_tier',
         'billing_percentage',
+        'gross_fees',
+        'tier_discount_amount',
+        'discretionary_adjustment',
+        'subtotal_fees',
+        'vat_amount',
         'issue_date',
         'due_date',
         'total_amount',
         'status',
         'remarks',
+        'adjustment_remarks',
+        'dispute_reason',
+        'revision_reason',
         'created_by',
-        'modified_by',
         'billing_contact_person',
         'billing_address',
     ];
 
     protected $casts = [
-        'issue_date'         => 'date',
-        'due_date'           => 'date',
-        'total_amount'       => 'decimal:2',
-        'billing_percentage' => 'decimal:2',
+        'issue_date' => 'date',
+        'due_date' => 'date',
+        'gross_fees' => 'decimal:2',
+        'tier_discount_amount' => 'decimal:2',
+        'discretionary_adjustment' => 'decimal:2',
+        'subtotal_fees' => 'decimal:2',
+        'vat_amount' => 'decimal:2',
+        'total_amount' => 'decimal:2',
     ];
 
     public function client()
@@ -73,5 +81,15 @@ class Invoice extends Model
     public function getEffectiveBillingAddressAttribute(): ?string
     {
         return $this->billing_address ?: $this->client?->address;
+    }
+
+    public function parentInvoice()
+    {
+        return $this->belongsTo(Invoice::class, 'parent_invoice_id');
+    }
+
+    public function revisions()
+    {
+        return $this->hasMany(Invoice::class, 'parent_invoice_id');
     }
 }
