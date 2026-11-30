@@ -141,12 +141,17 @@ class Matter extends Model
         return $this->hasMany(Invoice::class);
     }
 
-    public function getTotalUnpaidAmountAttribute()
+    public function getTotalUnpaidAmountAttribute(): float
     {
-        return $this->invoices->sum(function ($invoice) {
-            $totalPaid = $invoice->payments->sum('amount');
-            return max(0, $invoice->total_amount - $totalPaid);
-        });
+        return (float) $this->invoices
+            ->where('status', '!=', 'Superseded')
+            ->sum(function ($invoice) {
+                $paid = $invoice->relationLoaded('payments')
+                    ? $invoice->payments->sum('amount')
+                    : $invoice->payments()->sum('amount');
+
+                return max(0, (float) $invoice->total_amount - (float) $paid);
+            });
     }
 
     public function applyBillingTier(float $amount): float

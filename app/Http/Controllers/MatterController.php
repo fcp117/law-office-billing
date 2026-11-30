@@ -37,11 +37,15 @@ class MatterController extends Controller
 
         $matter->invoices->transform(function ($invoice) {
             $invoice->total_payments = $invoice->payments->sum('amount');
-            $invoice->balance_due = max(0, $invoice->total_amount - $invoice->total_payments);
+            $invoice->balance_due = $invoice->status === 'Superseded'
+                ? 0
+                : max(0, $invoice->total_amount - $invoice->total_payments);
             return $invoice;
         });
 
-        $matter->total_unpaid_amount = $matter->invoices->sum('balance_due');
+        $matter->total_unpaid_amount = $matter->invoices
+            ->where('status', '!=', 'Superseded')
+            ->sum('balance_due');
 
         $clients = Client::orderBy('name', 'asc')->get();
 
@@ -151,14 +155,16 @@ class MatterController extends Controller
         $query = $user->role === 'Partner' ? Matter::query() : $user->matters();
         $matter = $query->with(['client', 'invoices.payments'])->findOrFail($id);
 
-        // Transform invoices and filter out fully paid ones (balance_due <= 0)
-        $filteredInvoices = $matter->invoices->map(function ($invoice) {
-            $invoice->total_payments = $invoice->payments->sum('amount');
-            $invoice->balance_due = max(0, $invoice->total_amount - $invoice->total_payments);
-            return $invoice;
-        })->filter(function ($invoice) {
-            return $invoice->balance_due > 0;
-        })->values();
+        // Transform invoices and filter out superseded or fully paid ones
+        $filteredInvoices = $matter->invoices
+            ->reject(fn ($invoice) => $invoice->status === 'Superseded')
+            ->map(function ($invoice) {
+                $invoice->total_payments = $invoice->payments->sum('amount');
+                $invoice->balance_due = max(0, $invoice->total_amount - $invoice->total_payments);
+                return $invoice;
+            })
+            ->filter(fn ($invoice) => $invoice->balance_due > 0)
+            ->values();
 
         // Update the relation on the matter model
         $matter->setRelation('invoices', $filteredInvoices);
@@ -177,14 +183,16 @@ class MatterController extends Controller
         $query = $user->role === 'Partner' ? Matter::query() : $user->matters();
         $matter = $query->with(['client', 'invoices.payments'])->findOrFail($id);
 
-        // Transform invoices and filter out fully paid ones (balance_due <= 0)
-        $filteredInvoices = $matter->invoices->map(function ($invoice) {
-            $invoice->total_payments = $invoice->payments->sum('amount');
-            $invoice->balance_due = max(0, $invoice->total_amount - $invoice->total_payments);
-            return $invoice;
-        })->filter(function ($invoice) {
-            return $invoice->balance_due > 0;
-        })->values();
+        // Transform invoices and filter out superseded or fully paid ones
+        $filteredInvoices = $matter->invoices
+            ->reject(fn ($invoice) => $invoice->status === 'Superseded')
+            ->map(function ($invoice) {
+                $invoice->total_payments = $invoice->payments->sum('amount');
+                $invoice->balance_due = max(0, $invoice->total_amount - $invoice->total_payments);
+                return $invoice;
+            })
+            ->filter(fn ($invoice) => $invoice->balance_due > 0)
+            ->values();
 
         // Update the relation on the matter model
         $matter->setRelation('invoices', $filteredInvoices);
