@@ -28,10 +28,11 @@ class BillingOverviewController extends Controller
             'users:id,name,role',
             'timeEntries' => function ($q) {
                 $q->whereNull('invoice_id')
+                    ->where('is_written_off', false)
                     ->select('id', 'matter_id', 'user_id', 'hours', 'approved_hours', 'hourly_rate', 'amount', 'start_time');
             },
         ])
-            ->withCount('invoices')
+            ->withCount(['invoices' => fn ($q) => $q->where('status', '!=', 'Superseded')])
             ->get();
 
         $unbilledMatters = [];
@@ -244,6 +245,7 @@ class BillingOverviewController extends Controller
         $pendingApprovals = TimeEntry::with(['user:id,name', 'matter.client:id,name', 'billable'])
             ->whereNull('invoice_id')
             ->whereNull('approved_hours')
+            ->where('is_written_off', false)
             ->whereHas('matter', fn ($q) => $q->whereRaw('LOWER(billing_type) = ?', ['hourly']))
             ->orderBy('start_time', 'asc')
             ->get()

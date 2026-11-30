@@ -28,9 +28,10 @@ class FirmOverviewController extends Controller
         $matters = Matter::with([
             'client:id,name',
             'timeEntries' => fn ($q) => $q->whereNull('invoice_id')
+                ->where('is_written_off', false)
                 ->select('id', 'matter_id', 'hours', 'approved_hours', 'hourly_rate'),
         ])
-            ->withCount('invoices')
+            ->withCount(['invoices' => fn ($q) => $q->where('status', '!=', 'Superseded')])
             ->get();
 
         $invoices = Invoice::with([

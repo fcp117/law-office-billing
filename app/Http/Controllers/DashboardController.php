@@ -53,6 +53,7 @@ class DashboardController extends Controller
         ])
             ->where('user_id', $targetUser->id)
             ->whereBetween('start_time', [$startOfMonth, $endOfMonth])
+            ->where('is_written_off', false)
             ->get();
 
         foreach ($entries as $entry) {
@@ -106,8 +107,10 @@ class DashboardController extends Controller
             ->whereIn('billing_type', ['fixed_rate', 'contingency'])
             ->with([
                 'users:id',
-                'invoices:id,matter_id,total_amount,issue_date,created_at',
-                'timeEntries:id,matter_id,user_id,hours,approved_hours',
+                'invoices' => fn ($q) => $q->where('status', '!=', 'Superseded')
+                    ->select('id', 'matter_id', 'total_amount', 'issue_date', 'created_at'),
+                'timeEntries' => fn ($q) => $q->where('is_written_off', false)
+                    ->select('id', 'matter_id', 'user_id', 'hours', 'approved_hours'),
             ])
             ->get();
 
