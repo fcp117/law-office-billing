@@ -85,8 +85,11 @@ const tierDiscountAmount = computed(() => {
 const discretionaryAdjustment = computed(() => Number(props.invoice.discretionary_adjustment || 0));
 
 const hasTierDiscount = computed(() => isHourly.value && tierDiscountAmount.value > 0);
-const hasDiscretionaryDiscount = computed(
+/* const hasDiscretionaryDiscount = computed(
     () => isHourly.value && !isPriority.value && discretionaryAdjustment.value < 0
+); */
+const hasDiscretionaryDiscount = computed(
+    () => !isPriority.value && discretionaryAdjustment.value < 0
 );
 
 const netFees = computed(() => {
@@ -252,8 +255,16 @@ const submitRevise = () => {
                     </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button
+                    <!-- <button
                         v-if="canModifyInvoice && isHourly"
+                        type="button"
+                        @click="showAdjustModal = true"
+                        class="inline-flex items-center bg-white border border-slate-300 text-slate-700 px-3.5 py-2 rounded text-sm font-semibold hover:bg-slate-50 transition shadow-sm"
+                    >
+                        {{ isPriority ? 'Surcharge' : 'Discretionary Discount' }}
+                    </button> -->
+                    <button
+                        v-if="canModifyInvoice"
                         type="button"
                         @click="showAdjustModal = true"
                         class="inline-flex items-center bg-white border border-slate-300 text-slate-700 px-3.5 py-2 rounded text-sm font-semibold hover:bg-slate-50 transition shadow-sm"
@@ -576,11 +587,44 @@ const submitRevise = () => {
                                     </tr>
                                 </template>
 
-                                <!-- Fixed Rate / Contingency / Special Billing -->
+                                <!-- Fixed Rate / Contingency / Special Billing
                                 <template v-else>
                                     <tr>
                                         <td class="p-2.5 text-slate-600 border-b border-slate-200">
                                             <strong>Our Fees:</strong>
+                                        </td>
+                                        <td class="p-2.5 text-right font-bold text-slate-900 border-b border-slate-200">
+                                            {{ formatCurrency(netFees) }}
+                                        </td>
+                                    </tr>
+                                </template> -->
+
+                                <!-- Fixed Rate / Contingency / Special Billing -->
+                                <template v-else>
+                                    <tr>
+                                        <td class="p-2.5 text-slate-600 border-b border-slate-200">
+                                            <strong>{{ hasDiscretionaryDiscount ? 'Gross Professional Fees:' : 'Our Fees:' }}</strong>
+                                        </td>
+                                        <td class="p-2.5 text-right font-bold text-slate-900 border-b border-slate-200">
+                                            {{ formatCurrency(grossFees) }}
+                                        </td>
+                                    </tr>
+
+                                    <tr v-if="hasDiscretionaryDiscount">
+                                        <td class="p-2.5 text-emerald-700 border-b border-slate-200">
+                                            <strong>Less: Discretionary Fee Discount:</strong>
+                                            <div v-if="invoice.adjustment_remarks" class="text-[11px] italic text-emerald-600">
+                                                {{ invoice.adjustment_remarks }}
+                                            </div>
+                                        </td>
+                                        <td class="p-2.5 text-right text-emerald-700 border-b border-slate-200">
+                                            ({{ formatCurrency(Math.abs(discretionaryAdjustment)) }})
+                                        </td>
+                                    </tr>
+
+                                    <tr v-if="hasDiscretionaryDiscount">
+                                        <td class="p-2.5 text-slate-600 border-b border-slate-200">
+                                            <strong>Net Professional Fees:</strong>
                                         </td>
                                         <td class="p-2.5 text-right font-bold text-slate-900 border-b border-slate-200">
                                             {{ formatCurrency(netFees) }}
@@ -736,7 +780,30 @@ const submitRevise = () => {
                         </div>
                     </div>
 
-                    <div v-if="isHourly" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- <div v-if="isHourly" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">
+                                {{ isPriority ? `Revised Surcharge (${currency})` : `Discretionary Discount (${currency})` }}
+                            </label>
+                            <input
+                                v-model="reviseForm.discretionary_amount"
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                class="w-full rounded-md border-slate-300 text-sm"
+                            />
+                        </div>
+                        <div v-if="!isPriority">
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Discount Note (Optional)</label>
+                            <input
+                                v-model="reviseForm.adjustment_remarks"
+                                type="text"
+                                class="w-full rounded-md border-slate-300 text-sm"
+                            />
+                        </div>
+                    </div> -->
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">
                                 {{ isPriority ? `Revised Surcharge (${currency})` : `Discretionary Discount (${currency})` }}
