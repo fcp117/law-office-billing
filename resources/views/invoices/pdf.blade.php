@@ -106,7 +106,7 @@
         }
 
         $hasTierDiscount = $isHourly && $tierDiscountAmount > 0;
-        $hasDiscretionaryDiscount = $isHourly && ! $isPriority && $discretionaryAdjustment < 0;
+        $hasDiscretionaryDiscount = ! $isSpecialBilling && ! $isPriority && $discretionaryAdjustment < 0;
     @endphp
 
     <!-- Firm Letterhead & Invoice Header -->
@@ -313,9 +313,26 @@
             @else
                 {{-- Fixed Rate / Contingency / Special Billing --}}
                 <tr>
-                    <td class="bold">Our Fees:</td>
-                    <td class="text-right bold">{{ $symbol }}{{ number_format($netFees, 2) }}</td>
+                    <td class="bold">{{ $hasDiscretionaryDiscount ? 'Gross Professional Fees:' : 'Our Fees:' }}</td>
+                    <td class="text-right {{ $hasDiscretionaryDiscount ? '' : 'bold' }}">{{ $symbol }}{{ number_format($grossFees, 2) }}</td>
                 </tr>
+
+                @if($hasDiscretionaryDiscount)
+                    <tr class="text-discount">
+                        <td>
+                            <strong>Less: Discretionary Fee Discount:</strong>
+                            @if($invoice->adjustment_remarks)
+                                <div style="font-size: 10px; font-style: italic;">{{ $invoice->adjustment_remarks }}</div>
+                            @endif
+                        </td>
+                        <td class="text-right">({{ $symbol }}{{ number_format(abs($discretionaryAdjustment), 2) }})</td>
+                    </tr>
+
+                    <tr>
+                        <td class="bold">Net Professional Fees:</td>
+                        <td class="text-right bold">{{ $symbol }}{{ number_format($netFees, 2) }}</td>
+                    </tr>
+                @endif
             @endif
 
             <tr>
