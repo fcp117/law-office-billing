@@ -8,6 +8,7 @@ class Invoice extends Model
 {
     protected $fillable = [
         'matter_id',
+        'client_id',
         'parent_invoice_id',
         'invoice_number',
         'billing_tier',
@@ -28,6 +29,9 @@ class Invoice extends Model
         'created_by',
         'billing_contact_person',
         'billing_address',
+        'currency',
+        'billing_source',
+        'period_key',
     ];
 
     protected $casts = [
