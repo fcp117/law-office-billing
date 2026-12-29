@@ -6,6 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class Invoice extends Model
 {
+    public const STATUSES = [
+        'Draft', 'For Sending', 'Sent', 'Partially Paid', 'Paid', 'Disputed', 'Void', 'Superseded',
+    ];
+
+    public const FORMATS = [
+        'period_summary', 'itemized_entries', 'narrative_summary',
+    ];
+
     protected $fillable = [
         'matter_id',
         'client_id',
@@ -32,6 +40,19 @@ class Invoice extends Model
         'currency',
         'billing_source',
         'period_key',
+        'invoice_format',
+        'billing_period_start',
+        'billing_period_end',
+        'summary_description',
+        'fee_cap_amount',
+        'fee_cap_consumed_before',
+        'fee_cap_consumed_this_invoice',
+        'milestone_id',
+        'submitted_for_sending_at',
+        'sent_at',
+        'sent_by',
+        'delivery_method',
+        'sent_to',
     ];
 
     protected $casts = [
@@ -43,6 +64,13 @@ class Invoice extends Model
         'subtotal_fees' => 'decimal:2',
         'vat_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'fee_cap_amount' => 'decimal:2',
+        'fee_cap_consumed_before' => 'decimal:2',
+        'fee_cap_consumed_this_invoice' => 'decimal:2',
+        'billing_period_start' => 'date',
+        'billing_period_end' => 'date',
+        'submitted_for_sending_at' => 'datetime',
+        'sent_at' => 'datetime',
     ];
 
     public function client()
@@ -57,12 +85,29 @@ class Invoice extends Model
 
     public function items()
     {
+        // Special Billing items (retainers, secondments, directors' fees).
         return $this->hasMany(InvoiceItem::class);
+    }
+
+    public function lines()
+    {
+        // Ordinary matter-billing presentation lines. Kept separate from special billing items.
+        return $this->hasMany(InvoiceLine::class)->orderBy('sort_order');
+    }
+
+    public function milestone()
+    {
+        return $this->belongsTo(MatterMilestone::class);
     }
 
     public function timeEntries()
     {
         return $this->hasMany(TimeEntry::class);
+    }
+
+    public function sentBy()
+    {
+        return $this->belongsTo(User::class, 'sent_by');
     }
 
     public function payments()

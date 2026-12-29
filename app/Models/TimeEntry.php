@@ -9,6 +9,9 @@ class TimeEntry extends Model
     protected $fillable = [
         'user_id',
         'matter_id',
+        'client_id',
+        'service_category',
+        'billing_treatment',
         'description',
         'start_time',
         'end_time',
@@ -77,7 +80,25 @@ class TimeEntry extends Model
 
     public function invoice()
     {
+        // Legacy direct association retained during the staged controller transition.
         return $this->belongsTo(Invoice::class);
+    }
+
+    public function client()
+    {
+        return $this->belongsTo(Client::class);
+    }
+
+    public function invoiceAllocations()
+    {
+        return $this->hasMany(InvoiceLineTimeEntry::class);
+    }
+
+    public function invoiceLines()
+    {
+        return $this->belongsToMany(InvoiceLine::class, 'invoice_line_time_entries')
+            ->withPivot(['allocated_hours', 'gross_amount', 'tier_adjusted_amount', 'billed_amount'])
+            ->withTimestamps();
     }
 
     public function creator()

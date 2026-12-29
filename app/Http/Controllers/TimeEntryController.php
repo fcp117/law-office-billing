@@ -26,6 +26,8 @@ class TimeEntryController extends Controller
             'description' => 'required|string',
             'billable_id' => 'nullable|integer',
             'billable_type' => 'nullable|string|in:App\Models\Task,App\Models\Event',
+            'service_category' => 'nullable|string|in:matter_work,retainer_services,corporate_housekeeping,secondment_duties',
+            'billing_treatment' => 'nullable|string|in:separately_billable,included_service,non_billable',
         ]);
 
         $lawyerId = (int) ($validated['user_id'] ?? $request->user()->id);
@@ -37,13 +39,16 @@ class TimeEntryController extends Controller
             : null;
 
         $currency = $matter->currency ?? 'PHP';
-        $hourlyRate = $this->resolveHourlyRate($lawyerId, $materialDate, $currency);
+        $hourlyRate = $this->resolveHourlyRate($lawyerId, $materialDate, $currency, $matter->id);
 
         $effectiveHours = $approvedHours !== null ? $approvedHours : $hours;
         $amount = round($effectiveHours * $hourlyRate, 2);
 
         $matter->timeEntries()->create([
             'user_id' => $lawyerId,
+            'client_id' => $matter->client_id,
+            'service_category' => $validated['service_category'] ?? 'matter_work',
+            'billing_treatment' => $validated['billing_treatment'] ?? 'separately_billable',
             'description' => $validated['description'],
             'start_time' => $materialDate,
             'hours' => $hours,
@@ -86,6 +91,8 @@ class TimeEntryController extends Controller
             'description' => 'required|string',
             'billable_id' => 'nullable|integer',
             'billable_type' => 'nullable|string|in:App\Models\Task,App\Models\Event',
+            'service_category' => 'nullable|string|in:matter_work,retainer_services,corporate_housekeeping,secondment_duties',
+            'billing_treatment' => 'nullable|string|in:separately_billable,included_service,non_billable',
         ]);
 
         $lawyerId = (int) ($validated['user_id'] ?? $timeEntry->user_id);
@@ -100,13 +107,16 @@ class TimeEntryController extends Controller
         }
 
         $currency = $timeEntry->matter->currency ?? 'PHP';
-        $hourlyRate = $this->resolveHourlyRate($lawyerId, $materialDate, $currency);
+        $hourlyRate = $this->resolveHourlyRate($lawyerId, $materialDate, $currency, $timeEntry->matter_id);
 
         $effectiveHours = $approvedHours !== null ? $approvedHours : $hours;
         $amount = round($effectiveHours * $hourlyRate, 2);
 
         $timeEntry->update([
             'user_id' => $lawyerId,
+            'client_id' => $timeEntry->matter?->client_id,
+            'service_category' => $validated['service_category'] ?? $timeEntry->service_category ?? 'matter_work',
+            'billing_treatment' => $validated['billing_treatment'] ?? $timeEntry->billing_treatment ?? 'separately_billable',
             'description' => $validated['description'],
             'start_time' => $materialDate,
             'hours' => $hours,
@@ -184,9 +194,9 @@ class TimeEntryController extends Controller
     /**
      * Fetch the lawyer's effective hourly rate in the matter's currency on the material date.
      */
-    private function resolveHourlyRate(int $lawyerId, string $materialDate, string $currency): float
+    private function resolveHourlyRate(int $lawyerId, string $materialDate, string $currency, ?int $matterId = null): float
     {
-        $hourlyRate = LawyerRate::getRateFor($lawyerId, $materialDate, $currency);
+        $hourlyRate = LawyerRate::getRateFor($lawyerId, $materialDate, $currency, $matterId);
 
         if ($hourlyRate === null) {
             throw ValidationException::withMessages([

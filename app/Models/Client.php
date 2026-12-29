@@ -17,6 +17,7 @@ class Client extends Model
         'contact_person_email',
         'start_date',
         'partner_in_charge',
+        'default_invoice_format',
     ];
 
     protected $casts = [
@@ -26,6 +27,16 @@ class Client extends Model
     public function matter()
     {
         return $this->hasMany(Matter::class);
+    }
+
+    public function matters()
+    {
+        return $this->hasMany(Matter::class);
+    }
+
+    public function timeEntries()
+    {
+        return $this->hasMany(TimeEntry::class);
     }
 
     use HasFactory;

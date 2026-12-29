@@ -53,6 +53,8 @@ class Matter extends Model
         'contingency_percentage',
         'settlement_judgment',
         'fixed_fee_amount',
+        'fee_cap_amount',
+        'invoice_format',
         'created_by',
         'modified_by',
         'billing_contact_person',
@@ -74,6 +76,7 @@ class Matter extends Model
         'contingency_percentage' => 'decimal:2',
         'settlement_judgment' => 'decimal:2',
         'fixed_fee_amount' => 'decimal:2',
+        'fee_cap_amount' => 'decimal:2',
     ];
 
     public function getCurrencySymbolAttribute(): string
@@ -139,6 +142,16 @@ class Matter extends Model
     public function invoices()
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    public function milestones()
+    {
+        return $this->hasMany(MatterMilestone::class)->orderBy('sequence');
+    }
+
+    public function lawyerRates()
+    {
+        return $this->hasMany(LawyerRate::class);
     }
 
     public function getTotalUnpaidAmountAttribute(): float
