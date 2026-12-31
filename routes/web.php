@@ -84,7 +84,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{invoice}/dispute', [InvoiceController::class, 'markDisputed'])->name('dispute');
         Route::patch('/{invoice}/adjust', [InvoiceController::class, 'adjust'])->name('adjust');
         Route::post('/{invoice}/revise', [InvoiceController::class, 'revise'])->name('revise');
+        Route::patch('/invoices/{invoice}', [InvoiceController::class, 'update'])->name('update');
+        Route::patch('/invoices/{invoice}/status', [InvoiceController::class, 'updateStatus'])->name('status');
     });
+
     Route::post('/invoices/{invoice}/payments', [PaymentController::class, 'store'])->name('payments.store');
 
     // Lawyers & Rates (read/manage; add Policy checks or move write routes to 'partner'/'admin' as needed)

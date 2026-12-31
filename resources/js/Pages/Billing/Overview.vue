@@ -6,13 +6,17 @@ import { computed, reactive, ref } from 'vue';
 const props = defineProps({
     kpis: Object,
     unbilledMatters: Array,
+    draftInvoices: {
+        type: Array,
+        default: () => [],
+    },
     unpaidInvoices: Array,
     unpaidMatters: Array,
     pendingApprovals: Array,
 });
 
 // Active Tab & Filters
-const activeTab = ref('unbilled'); // 'unbilled' | 'invoices' | 'matters_ar' | 'approvals'
+const activeTab = ref('unbilled'); // 'unbilled' | 'drafts' | 'invoices' | 'matters_ar' | 'approvals'
 const selectedCurrency = ref('PHP'); // 'PHP' | 'USD' | 'ALL'
 const searchQuery = ref('');
 
@@ -55,6 +59,7 @@ const matchesCurrencyAndSearch = (row, fields) => {
 // ==========================================
 const sortState = reactive({
     unbilled: { key: 'unbilled_amount', dir: 'desc' },
+    drafts: { key: 'issue_date', dir: 'desc' },
     invoices: { key: 'days_overdue', dir: 'desc' },
     matters_ar: { key: 'balance_due', dir: 'desc' },
     approvals: { key: 'start_time', dir: 'asc' },
@@ -65,7 +70,15 @@ const toggleSort = (tab, key) => {
         sortState[tab].dir = sortState[tab].dir === 'asc' ? 'desc' : 'asc';
     } else {
         sortState[tab].key = key;
-        sortState[tab].dir = ['amount', 'unbilled_amount', 'balance_due', 'days_overdue', 'days_stale', 'total_billed'].includes(key)
+        sortState[tab].dir = [
+            'amount',
+            'total_amount',
+            'unbilled_amount',
+            'balance_due',
+            'days_overdue',
+            'days_stale',
+            'total_billed',
+        ].includes(key)
             ? 'desc'
             : 'asc';
     }
@@ -101,6 +114,13 @@ const filteredUnbilled = computed(() => {
         matchesCurrencyAndSearch(m, [m.client_name, m.name, m.billing_type, ...(m.lawyers || [])])
     );
     return sortRows(filtered, 'unbilled');
+});
+
+const filteredDrafts = computed(() => {
+    const filtered = props.draftInvoices.filter((inv) =>
+        matchesCurrencyAndSearch(inv, [inv.invoice_number, inv.client_name, inv.matter_name, inv.status])
+    );
+    return sortRows(filtered, 'drafts');
 });
 
 const filteredInvoices = computed(() => {
@@ -200,7 +220,7 @@ const approveEntry = (entry) => {
                         Billing &amp; Collections Overview
                     </h2>
                     <p class="text-xs text-slate-500 mt-0.5">
-                        Partner summary of unbilled work in progress, accounts receivable aging, and pending hour approvals
+                        Partner summary of unbilled work in progress, unsent drafts, accounts receivable aging, and pending hour approvals
                     </p>
                 </div>
 
@@ -361,6 +381,18 @@ const approveEntry = (entry) => {
 
                             <button
                                 type="button"
+                                @click="activeTab = 'drafts'"
+                                :class="activeTab === 'drafts' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
+                                class="whitespace-nowrap border-b-2 pb-3 text-sm font-semibold flex items-center gap-2"
+                            >
+                                <span>Draft / Unsent Bills</span>
+                                <span class="rounded-full bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800">
+                                    {{ filteredDrafts.length }}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
                                 @click="activeTab = 'invoices'"
                                 :class="activeTab === 'invoices' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
                                 class="whitespace-nowrap border-b-2 pb-3 text-sm font-semibold flex items-center gap-2"
@@ -441,7 +473,6 @@ const approveEntry = (entry) => {
                                             </Link>
                                             <div class="text-xs text-slate-400">{{ item.lawyers.join(', ') }}</div>
                                         </td>
-                                        <!-- Replace the Type cell in Tab 1 (around line 397) -->
                                         <td class="p-3 capitalize text-xs text-slate-600 whitespace-nowrap">
                                             <div>{{ item.billing_type.replace('_', ' ') }}</div>
                                             <span
@@ -493,7 +524,84 @@ const approveEntry = (entry) => {
                         <p v-else class="text-slate-500 italic text-sm">No unbilled services found for the current filter.</p>
                     </div>
 
-                    <!-- TAB 2: UNPAID INVOICES (ACCOUNTS RECEIVABLE) -->
+                    <!-- TAB 2: DRAFT / UNSENT BILLS -->
+                    <div v-if="activeTab === 'drafts'" class="p-6">
+                        <div v-if="filteredDrafts.length > 0" class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-600 text-xs uppercase">
+                                        <th class="p-3 cursor-pointer select-none whitespace-nowrap" @click="toggleSort('drafts', 'invoice_number')">
+                                            Invoice # {{ sortIndicator('drafts', 'invoice_number') }}
+                                        </th>
+                                        <th class="p-3 cursor-pointer select-none" @click="toggleSort('drafts', 'client_name')">
+                                            Client / Matter {{ sortIndicator('drafts', 'client_name') }}
+                                        </th>
+                                        <th class="p-3 cursor-pointer select-none whitespace-nowrap" @click="toggleSort('drafts', 'status')">
+                                            Status {{ sortIndicator('drafts', 'status') }}
+                                        </th>
+                                        <th class="p-3 cursor-pointer select-none whitespace-nowrap" @click="toggleSort('drafts', 'issue_date')">
+                                            Issue Date {{ sortIndicator('drafts', 'issue_date') }}
+                                        </th>
+                                        <th class="p-3 cursor-pointer select-none whitespace-nowrap" @click="toggleSort('drafts', 'due_date')">
+                                            Due Date {{ sortIndicator('drafts', 'due_date') }}
+                                        </th>
+                                        <th class="p-3 text-right cursor-pointer select-none whitespace-nowrap" @click="toggleSort('drafts', 'total_amount')">
+                                            Total Amount {{ sortIndicator('drafts', 'total_amount') }}
+                                        </th>
+                                        <th class="p-3 text-right whitespace-nowrap">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr v-for="inv in filteredDrafts" :key="inv.id" class="border-b hover:bg-slate-50/70">
+                                        <td class="p-3 font-medium whitespace-nowrap">
+                                            <Link :href="route('invoices.show', inv.id)" class="text-blue-600 hover:underline">
+                                                {{ inv.invoice_number }}
+                                            </Link>
+                                        </td>
+                                        <td class="p-3">
+                                            <div class="font-medium text-slate-800">{{ inv.client_name }}</div>
+                                            <Link
+                                                v-if="inv.matter_id"
+                                                :href="route('matters.show', inv.matter_id)"
+                                                class="text-xs text-slate-500 hover:underline"
+                                            >
+                                                {{ inv.matter_name }}
+                                            </Link>
+                                            <span v-else class="text-xs text-slate-400">
+                                                {{ inv.matter_name }}
+                                            </span>
+                                        </td>
+                                        <td class="p-3 whitespace-nowrap">
+                                            <span
+                                                class="px-2 py-0.5 text-xs font-semibold rounded-full"
+                                                :class="inv.status === 'For Sending'
+                                                    ? 'bg-amber-100 text-amber-800'
+                                                    : 'bg-slate-200 text-slate-800'"
+                                            >
+                                                {{ inv.status }}
+                                            </span>
+                                        </td>
+                                        <td class="p-3 text-slate-600 whitespace-nowrap">{{ formatDate(inv.issue_date) }}</td>
+                                        <td class="p-3 text-slate-600 whitespace-nowrap">{{ formatDate(inv.due_date) }}</td>
+                                        <td class="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                                            {{ formatMoney(inv.total_amount, inv.currency) }}
+                                        </td>
+                                        <td class="p-3 text-right whitespace-nowrap">
+                                            <Link
+                                                :href="route('invoices.show', inv.id)"
+                                                class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded border border-indigo-200 hover:bg-indigo-600 hover:text-white font-semibold transition"
+                                            >
+                                                Review / Edit
+                                            </Link>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p v-else class="text-slate-500 italic text-sm">No draft or unsent bills found for the current filter.</p>
+                    </div>
+
+                    <!-- TAB 3: UNPAID INVOICES (ACCOUNTS RECEIVABLE) -->
                     <div v-if="activeTab === 'invoices'" class="p-6">
                         <div v-if="filteredInvoices.length > 0" class="overflow-x-auto">
                             <table class="w-full text-left text-sm">
@@ -527,12 +635,6 @@ const approveEntry = (entry) => {
                                                 {{ inv.invoice_number }}
                                             </Link>
                                         </td>
-                                        <!-- <td class="p-3">
-                                            <div class="font-medium text-slate-800">{{ inv.client_name }}</div>
-                                            <Link :href="route('matters.show', inv.matter_id)" class="text-xs text-slate-500 hover:underline">
-                                                {{ inv.matter_name }}
-                                            </Link>
-                                        </td> -->
                                         <td class="p-3">
                                             <div class="font-medium text-slate-800">{{ inv.client_name }}</div>
                                             <Link
@@ -583,7 +685,7 @@ const approveEntry = (entry) => {
                         <p v-else class="text-slate-500 italic text-sm">No unpaid invoices found for the current filter.</p>
                     </div>
 
-                    <!-- TAB 3: UNPAID BY MATTER -->
+                    <!-- TAB 4: UNPAID BY MATTER -->
                     <div v-if="activeTab === 'matters_ar'" class="p-6">
                         <div v-if="filteredMattersAr.length > 0" class="overflow-x-auto">
                             <table class="w-full text-left text-sm">
@@ -637,7 +739,7 @@ const approveEntry = (entry) => {
                         <p v-else class="text-slate-500 italic text-sm">All billed matters are paid in full.</p>
                     </div>
 
-                    <!-- TAB 4: PARTNER APPROVAL QUEUE -->
+                    <!-- TAB 5: PARTNER APPROVAL QUEUE -->
                     <div v-if="activeTab === 'approvals'" class="p-6">
                         <div v-if="filteredApprovals.length > 0" class="overflow-x-auto">
                             <table class="w-full text-left text-sm">

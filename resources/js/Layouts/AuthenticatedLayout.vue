@@ -15,9 +15,9 @@ const navigation = [
 </script>
 
 <template>
-    <div class="min-h-screen bg-gray-100">
+    <div class="min-h-screen bg-gray-100 print:min-h-0 print:bg-white">
         <!-- Mobile top bar -->
-        <header class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 lg:hidden">
+        <header class="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 lg:hidden print:hidden">
             <Link :href="route('dashboard')" class="flex items-center gap-3">
                 <ApplicationLogo class="block h-9 w-auto fill-current text-gray-800" />
                 <span class="font-semibold text-gray-800">OCBOCC CIMS</span>
@@ -41,7 +41,7 @@ const navigation = [
 
         <div class="flex min-h-[calc(100vh-4rem)] lg:min-h-screen">
             <!-- Desktop sidebar -->
-            <aside class="hidden w-64 shrink-0 flex-col border-r border-gray-800 bg-gray-900 lg:flex">
+            <aside class="hidden w-64 shrink-0 flex-col border-r border-gray-800 bg-gray-900 lg:flex print:hidden">
                 <div class="flex h-20 items-center gap-3 border-b border-gray-800 px-5">
                     <Link :href="route('dashboard')" class="flex items-center gap-3">
                         <ApplicationLogo class="block h-10 w-auto fill-current text-gray-200" />
@@ -79,7 +79,7 @@ const navigation = [
                 </div>
 
                 <!-- Desktop sidebar navigation -->
-                <nav class="flex-1 space-y-1 px-3 py-5" aria-label="Main navigation">
+                <nav class="flex-1 space-y-1 px-3 py-5 print:hidden" aria-label="Main navigation print:hidden">
                     <template v-for="item in navigation" :key="item.label">
                         <Link
                             v-if="route().has(item.route)"
@@ -182,7 +182,7 @@ const navigation = [
                         </button>
                     </div>
 
-                    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Mobile navigation">
+                    <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4 print:hidden" aria-label="Mobile navigation">
                         <template v-for="item in navigation" :key="item.label">
                             <Link
                                 v-if="route().has(item.route)"

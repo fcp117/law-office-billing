@@ -144,10 +144,31 @@ class BillingOverviewController extends Controller
         /* $invoices = Invoice::with(['matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
             ->orderBy('due_date', 'asc')
             ->get(); */
-        $invoices = Invoice::with(['client:id,name', 'matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
+        $allActiveInvoices = Invoice::with(['client:id,name', 'matter.client:id,name', 'payments:id,invoice_id,amount,payment_date'])
             ->whereNotIn('status', ['Queued', 'Superseded'])
             ->orderBy('due_date', 'asc')
             ->get();
+
+        $unsentStatuses = ['Draft', 'For Sending'];
+
+        $draftInvoices = [];
+        $invoices = $allActiveInvoices->reject(fn ($inv) => in_array($inv->status, $unsentStatuses, true));
+
+        foreach ($allActiveInvoices->filter(fn ($inv) => in_array($inv->status, $unsentStatuses, true)) as $draft) {
+            $currency = $draft->currency ?? $draft->matter?->currency ?? 'PHP';
+            $draftInvoices[] = [
+                'id' => $draft->id,
+                'invoice_number' => $draft->invoice_number,
+                'matter_id' => $draft->matter_id,
+                'matter_name' => $draft->matter?->name ?? ($draft->billing_source === 'special_billing' ? "Special Billing ({$draft->period_key})" : 'N/A'),
+                'client_name' => $draft->client?->name ?? $draft->matter?->client?->name ?? 'N/A',
+                'currency' => $currency,
+                'status' => $draft->status,
+                'issue_date' => $draft->issue_date?->toDateString(),
+                'due_date' => $draft->due_date?->toDateString(),
+                'total_amount' => round((float) $draft->total_amount, 2),
+            ];
+        }
 
         $unpaidInvoices = [];
         $matterCollectionsMap = [];
@@ -272,13 +293,15 @@ class BillingOverviewController extends Controller
         // 4. SUMMARY KPIs (SPLIT BY PHP & USD)
         // -----------------------------------------------------------------
         $kpis = [
-            'PHP' => $this->buildCurrencyKpis('PHP', $unbilledMatters, $unpaidInvoices, $invoices, $startOfMonth, $startOfYear),
-            'USD' => $this->buildCurrencyKpis('USD', $unbilledMatters, $unpaidInvoices, $invoices, $startOfMonth, $startOfYear),
+            'PHP' => $this->buildCurrencyKpis('PHP', $unbilledMatters, $unpaidInvoices, $draftInvoices, $invoices, $startOfMonth, $startOfYear),
+            'USD' => $this->buildCurrencyKpis('USD', $unbilledMatters, $unpaidInvoices, $draftInvoices, $invoices, $startOfMonth, $startOfYear),
         ];
+
 
         return Inertia::render('Billing/Overview', [
             'kpis' => $kpis,
             'unbilledMatters' => $unbilledMatters,
+            'draftInvoices' => $draftInvoices,
             'unpaidInvoices' => $unpaidInvoices,
             'unpaidMatters' => $unpaidMatters,
             'pendingApprovals' => $pendingApprovals,
@@ -289,12 +312,16 @@ class BillingOverviewController extends Controller
         string $currency,
         array $unbilledMatters,
         array $unpaidInvoices,
+        array $draftInvoices,
         $allInvoices,
         Carbon $startOfMonth,
         Carbon $startOfYear
     ): array {
         $wipItems = array_filter($unbilledMatters, fn ($m) => $m['currency'] === $currency);
         $arItems = array_filter($unpaidInvoices, fn ($i) => $i['currency'] === $currency);
+
+        $draftItems = array_filter($draftInvoices, fn ($d) => $d['currency'] === $currency);
+        $draftTotal = array_sum(array_column($draftItems, 'total_amount'));
 
         $totalWip = array_sum(array_column($wipItems, 'unbilled_amount'));
         $readyToBillWip = array_sum(array_map(
@@ -372,6 +399,8 @@ class BillingOverviewController extends Controller
             'billed_ytd' => round($billedYtd, 2),
             'collected_ytd' => round($collectedYtd, 2),
             'realization_rate' => $realizationRate,
+            'draft_total' => round($draftTotal, 2),
+            'draft_count' => count($draftItems),
         ];
     }
 }

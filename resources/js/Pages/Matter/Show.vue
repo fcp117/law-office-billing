@@ -331,6 +331,28 @@ const deleteMatter = () => {
         router.delete(route('matters.destroy', props.matter.id));
     }
 };
+
+const invoiceStatusForm = useForm({ status: '' });
+
+const updateInvoiceStatus = (invoiceId, newStatus) => {
+    invoiceStatusForm.status = newStatus;
+    invoiceStatusForm.patch(route('invoices.status', invoiceId), {
+        preserveScroll: true,
+    });
+};
+
+const allowedNextStatuses = (current) => {
+    const map = {
+        Draft: ['Draft', 'For Sending', 'Sent'],
+        'For Sending': ['Draft', 'For Sending', 'Sent'],
+        Sent: ['Sent', 'Disputed'],
+        'Partially Paid': ['Partially Paid', 'Disputed'],
+        Disputed: ['Disputed', 'Sent'],
+        Paid: ['Paid'],
+        Superseded: ['Superseded'],
+    };
+    return map[current] || [current];
+};
 </script>
 
 <template>
@@ -791,20 +813,42 @@ const deleteMatter = () => {
                                     <span v-if="invoice.status === 'Superseded'" class="text-xs text-slate-400 italic">
                                         Superseded
                                     </span>
-                                    <button
-                                        v-else-if="invoice.status !== 'Paid'"
-                                        @click="openPaymentModal(invoice)"
-                                        class="text-sm bg-blue-50 text-blue-600 px-3 py-1 rounded border border-blue-200 hover:bg-blue-600 hover:text-white font-semibold transition"
-                                    >
-                                        Record Payment
-                                    </button>
-                                    <Link
-                                        v-else
-                                        :href="route('invoices.show', invoice.id)"
-                                        class="text-sm text-slate-500 hover:text-slate-800 underline transition"
-                                    >
-                                        View Receipt
-                                    </Link>
+
+                                    <div v-else class="inline-flex items-center justify-end gap-2">
+                                        <!-- Status Dropdown (Partners only) -->
+                                        <select
+                                            v-if="isPartner && !['Paid', 'Superseded'].includes(invoice.status)"
+                                            :value="invoice.status"
+                                            :disabled="invoiceStatusForm.processing"
+                                            @change="updateInvoiceStatus(invoice.id, $event.target.value)"
+                                            class="rounded border-slate-300 bg-white py-1 pl-2 pr-7 text-xs font-semibold text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-50"
+                                        >
+                                            <option
+                                                v-for="status in allowedNextStatuses(invoice.status)"
+                                                :key="status"
+                                                :value="status"
+                                            >
+                                                {{ status }}
+                                            </option>
+                                        </select>
+
+                                        <!-- Payment / Receipt Action -->
+                                        <button
+                                            v-if="invoice.status !== 'Paid'"
+                                            type="button"
+                                            @click="openPaymentModal(invoice)"
+                                            class="text-sm bg-blue-50 text-blue-600 px-3 py-1 rounded border border-blue-200 hover:bg-blue-600 hover:text-white font-semibold transition"
+                                        >
+                                            Record Payment
+                                        </button>
+                                        <Link
+                                            v-else
+                                            :href="route('invoices.show', invoice.id)"
+                                            class="text-sm text-slate-500 hover:text-slate-800 underline transition"
+                                        >
+                                            View Receipt
+                                        </Link>
+                                    </div>
                                 </td>
                             </tr>
                         </tbody>

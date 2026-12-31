@@ -15,6 +15,9 @@ class InvoiceController extends Controller
     /**
      * Generate an invoice for unbilled time entries belonging to a Matter.
      */
+    /**
+     * Generate an invoice for unbilled time entries belonging to a Matter.
+     */
     public function store(Request $request, Matter $matter)
     {
         abort_unless($request->user()->role === 'Partner', 403, 'Only Partners can generate invoices.');
@@ -46,6 +49,14 @@ class InvoiceController extends Controller
         $subtotalFees = 0.00;
         $tierKey = 'standard';
         $billingPercentage = 100.00;
+
+        // Default system-generated content for non-hourly matters
+        $systemContent = [
+            'period_start' => null,
+            'period_end' => null,
+            'summary_text' => 'Professional legal services rendered for the matter.',
+            'services_list' => [],
+        ];
 
         // 2. Calculate Subtotal based on Matter Billing Type
         if ($billingType === 'fixed_rate') {
@@ -81,6 +92,9 @@ class InvoiceController extends Controller
             if ($unbilledEntries->contains(fn ($entry) => $entry->approved_hours === null)) {
                 return back()->withErrors(['message' => 'Cannot bill: All unbilled time entries must have Partner-approved hours before generating an invoice.']);
             }
+
+            // Compute system-generated period, summary, and services list
+            $systemContent = $this->buildSystemContentFromEntries($unbilledEntries);
 
             $tierKey = strtolower($matter->billing_tier ?? 'standard');
             $billingPercentage = (float) ($matter->billing_percentage ?? 100.00);
@@ -124,7 +138,8 @@ class InvoiceController extends Controller
         // 4. Create the Invoice and Link Entries
         DB::transaction(function () use (
             $request, $matter, $grossFees, $tierDiscountAmount, $discretionaryAdjustment,
-            $subtotalFees, $vatAmount, $totalAmount, $invoiceNumber, $billingType, $tierKey, $billingPercentage
+            $subtotalFees, $vatAmount, $totalAmount, $invoiceNumber, $billingType,
+            $tierKey, $billingPercentage, $systemContent
         ) {
             $invoice = Invoice::create([
                 'matter_id' => $matter->id,
@@ -139,7 +154,11 @@ class InvoiceController extends Controller
                 'total_amount' => $totalAmount,
                 'issue_date' => Carbon::parse($request->issue_date),
                 'due_date' => Carbon::parse($request->due_date),
-                'status' => 'Sent',
+                'period_start' => $systemContent['period_start'],
+                'period_end' => $systemContent['period_end'],
+                'summary_text' => $systemContent['summary_text'],
+                'services_list' => $systemContent['services_list'],
+                'status' => 'Draft',
                 'remarks' => $request->remarks,
                 'adjustment_remarks' => $request->adjustment_remarks,
                 'created_by' => $request->user()->id,
@@ -162,7 +181,7 @@ class InvoiceController extends Controller
             }
         });
 
-        return back()->with('success', 'Invoice generated successfully.');
+        return back()->with('success', 'Invoice draft generated successfully.');
     }
 
     /**
@@ -260,12 +279,20 @@ class InvoiceController extends Controller
         // Compute remaining active time entries
         $activeEntries = $invoice->timeEntries()->whereNotIn('id', $writtenOffIds)->get();
 
+        // Recompute system content from surviving entries (or carry over for non-hourly)
         if ($invoice->matter && strtolower($invoice->matter->billing_type) === 'hourly') {
+            $systemContent = $this->buildSystemContentFromEntries($activeEntries);
             $grossFees = round($activeEntries->sum(
                 fn ($entry) => round((float) $entry->approved_hours * (float) $entry->hourly_rate, 2)
             ), 2);
             $tierAdjustedFees = round($grossFees * ($billingPercentage / 100), 2);
         } else {
+            $systemContent = [
+                'period_start' => $invoice->period_start,
+                'period_end' => $invoice->period_end,
+                'summary_text' => $invoice->summary_text,
+                'services_list' => $invoice->services_list ?? [],
+            ];
             $grossFees = (float) $invoice->gross_fees;
             $tierAdjustedFees = $grossFees;
         }
@@ -298,12 +325,13 @@ class InvoiceController extends Controller
 
         DB::transaction(function () use (
             $request, $invoice, $writtenOffIds, $grossFees, $tierDiscountAmount,
-            $discretionaryAdjustment, $subtotalFees, $vatAmount, $totalAmount, $newInvoiceNumber
+            $discretionaryAdjustment, $subtotalFees, $vatAmount, $totalAmount,
+            $newInvoiceNumber, $systemContent
         ) {
             // 1. Mark old invoice Superseded so it drops out of active AR
             $invoice->update(['status' => 'Superseded']);
 
-            // 2. Create revised invoice
+            // 2. Create revised invoice starting in Draft
             $revisedInvoice = Invoice::create([
                 'matter_id' => $invoice->matter_id,
                 'parent_invoice_id' => $invoice->id,
@@ -316,7 +344,11 @@ class InvoiceController extends Controller
                 'subtotal_fees' => $subtotalFees,
                 'vat_amount' => $vatAmount,
                 'total_amount' => $totalAmount,
-                'status' => 'Sent',
+                'status' => 'Draft',
+                'period_start' => $systemContent['period_start'],
+                'period_end' => $systemContent['period_end'],
+                'summary_text' => $systemContent['summary_text'],
+                'services_list' => $systemContent['services_list'],
                 'remarks' => $invoice->remarks,
                 'adjustment_remarks' => $request->adjustment_remarks,
                 'revision_reason' => $request->revision_reason,
@@ -342,7 +374,7 @@ class InvoiceController extends Controller
             ]);
         });
 
-        return back()->with('success', "Revised invoice {$newInvoiceNumber} generated.");
+        return back()->with('success', "Revised invoice {$newInvoiceNumber} created as Draft.");
     }
 
     public function show(Invoice $invoice)
@@ -363,7 +395,7 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function downloadPdf(Invoice $invoice)
+    public function downloadPdf(Request $request, Invoice $invoice)
     {
         $invoice->load([
             'matter.client',
@@ -375,11 +407,128 @@ class InvoiceController extends Controller
             'parentInvoice',
         ]);
 
-        $pdf = Pdf::loadView('invoices.pdf', compact('invoice'));
+        $format = [
+            'show_summary' => $request->boolean('show_summary', true),
+            'show_period' => $request->boolean('show_period', true),
+            'show_services' => $request->boolean('show_services', false),
+            'show_time_entries' => $request->boolean('show_time_entries', true),
+            'show_hours_rates' => $request->boolean('show_hours_rates', true),
+        ];
+
+        $pdf = Pdf::loadView('invoices.pdf', compact('invoice', 'format'));
 
         return $pdf->download('Invoice-' . $invoice->invoice_number . '.pdf');
     }
 
+    protected function buildSystemContentFromEntries($entries): array
+    {
+        if ($entries->isEmpty()) {
+            return [
+                'period_start' => null,
+                'period_end' => null,
+                'summary_text' => 'Professional legal services rendered for the matter.',
+                'services_list' => [],
+            ];
+        }
+
+        $dates = $entries->map(fn ($e) => Carbon::parse($e->start_time ?? $e->date))->sort();
+        $periodStart = $dates->first()->toDateString();
+        $periodEnd = $dates->last()->toDateString();
+
+        $services = $entries->map(fn ($e) => trim($e->formatted_description ?: $e->description))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $summary = sprintf(
+            'Professional legal services rendered from %s to %s covering %d recorded task(s), including %s%s.',
+            Carbon::parse($periodStart)->format('F j, Y'),
+            Carbon::parse($periodEnd)->format('F j, Y'),
+            count($services),
+            implode('; ', array_slice($services, 0, 3)),
+            count($services) > 3 ? '; and related matters' : ''
+        );
+
+        return [
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+            'summary_text' => $summary,
+            'services_list' => $services,
+        ];
+    }
+
+    public function update(Request $request, Invoice $invoice)
+    {
+        abort_unless($request->user()->role === 'Partner', 403, 'Only Partners can edit invoices.');
+
+        if (!in_array($invoice->status, ['Draft', 'For Sending'])) {
+            return back()->withErrors([
+                'message' => 'This invoice has already been sent. Use "Revise Bill" to create a revised version.'
+            ]);
+        }
+
+        $validated = $request->validate([
+            'issue_date' => 'required|date',
+            'due_date' => 'required|date|after_or_equal:issue_date',
+            'billing_contact_person' => 'nullable|string|max:255',
+            'billing_address' => 'nullable|string|max:1000',
+            'summary_text' => 'nullable|string',
+            'services_list' => 'nullable|array',
+            'services_list.*' => 'string|max:1000',
+            'remarks' => 'nullable|string',
+        ]);
+
+        // Clean empty service lines
+        if (isset($validated['services_list'])) {
+            $validated['services_list'] = array_values(array_filter(
+                array_map('trim', $validated['services_list']),
+                fn ($line) => $line !== ''
+            ));
+        }
+
+        // Notice: period_start, period_end, and timeEntries are intentionally NOT updated here.
+        $invoice->update($validated);
+
+        return back()->with('success', 'Invoice updated successfully.');
+    }
+
+    public function updateStatus(Request $request, Invoice $invoice)
+    {
+        $allowedTransitions = [
+            'Draft' => ['For Sending', 'Sent'],
+            'For Sending' => ['Draft', 'Sent'],
+            'Sent' => ['Disputed'],
+            'Partially Paid' => ['Disputed'],
+            'Disputed' => ['Sent'],
+            'Paid' => [],
+            'Superseded' => [],
+        ];
+
+        $next = $request->status;
+        $current = $invoice->status;
+    
+        abort_unless($request->user()->role === 'Partner', 403, 'Only Partners can change invoice status.');
+
+        if ($invoice->status === 'Superseded') {
+            return back()->withErrors(['message' => 'Superseded invoices cannot change status.']);
+        }
+
+        if ($next !== $current && !in_array($next, $allowedTransitions[$current] ?? [], true)) {
+            return back()->withErrors([
+                'message' => "Cannot change status from {$current} to {$next}.",
+            ]);
+        }
+
+        $request->validate([
+            'status' => 'required|in:Draft,For Sending,Sent,Partially Paid,Paid,Disputed',
+        ]);
+
+        $invoice->update(['status' => $request->status]);
+
+        return back()->with('success', "Invoice status updated to {$request->status}.");
+    }
+    
     public function destroy(Invoice $invoice)
     {
         $this->authorize('delete', $invoice);

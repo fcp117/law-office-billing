@@ -42,7 +42,6 @@ const isContingency = computed(() => !isSpecialBilling.value && billingType.valu
 const tierKey = computed(() => (props.invoice.billing_tier || 'standard').toLowerCase());
 const billingPercentage = computed(() => Number(props.invoice.billing_percentage ?? 100));
 const isPriority = computed(() => isHourly.value && tierKey.value === 'priority');
-const showRatesAndAmounts = computed(() => isHourly.value && !isPriority.value);
 
 const tierName = computed(() => {
     const map = { priority: 'Priority', select: 'Select', preferred: 'Preferred', standard: 'Standard' };
@@ -85,9 +84,6 @@ const tierDiscountAmount = computed(() => {
 const discretionaryAdjustment = computed(() => Number(props.invoice.discretionary_adjustment || 0));
 
 const hasTierDiscount = computed(() => isHourly.value && tierDiscountAmount.value > 0);
-/* const hasDiscretionaryDiscount = computed(
-    () => isHourly.value && !isPriority.value && discretionaryAdjustment.value < 0
-); */
 const hasDiscretionaryDiscount = computed(
     () => !isPriority.value && discretionaryAdjustment.value < 0
 );
@@ -162,21 +158,74 @@ const canModifyInvoice = computed(
         !['Paid', 'Superseded'].includes(props.invoice.status)
 );
 
+const canDirectEdit = computed(
+    () =>
+        isPartner.value &&
+        !isSpecialBilling.value &&
+        ['Draft', 'For Sending'].includes(props.invoice.status)
+);
+
+const canRevise = computed(
+    () =>
+        isPartner.value &&
+        !isSpecialBilling.value &&
+        ['Sent', 'Partially Paid', 'Disputed'].includes(props.invoice.status)
+);
+
+// Expanded status badges
 const statusBadgeClass = computed(() => {
     const map = {
         Queued: 'bg-amber-100 text-amber-800',
+        Draft: 'bg-slate-200 text-slate-800',
+        'For Sending': 'bg-amber-100 text-amber-800',
         Sent: 'bg-blue-100 text-blue-800',
+        'Partially Paid': 'bg-cyan-100 text-cyan-800',
         Paid: 'bg-emerald-100 text-emerald-800',
         Disputed: 'bg-rose-100 text-rose-800',
-        Superseded: 'bg-slate-200 text-slate-700',
+        Superseded: 'bg-slate-300 text-slate-700',
     };
     return map[props.invoice.status] || 'bg-slate-100 text-slate-800';
 });
+
+// Dynamic Print Format Checkboxes (real-time preview + PDF query params)
+const printOptions = ref({
+    show_summary: true,
+    show_period: true,
+    show_services: false,
+    show_time_entries: true,
+    show_hours_rates: !isPriority.value,
+});
+
+const showHoursRatesColumns = computed(
+    () => isHourly.value && !isPriority.value && printOptions.value.show_hours_rates
+);
+
+const pdfDownloadUrl = computed(() => {
+    const params = new URLSearchParams({
+        show_summary: printOptions.value.show_summary ? '1' : '0',
+        show_period: printOptions.value.show_period ? '1' : '0',
+        show_services: printOptions.value.show_services ? '1' : '0',
+        show_time_entries: printOptions.value.show_time_entries ? '1' : '0',
+        show_hours_rates:
+            printOptions.value.show_hours_rates && !isPriority.value ? '1' : '0',
+    });
+    return `${route('invoices.download', props.invoice.id)}?${params.toString()}`;
+});
+
+/* // Status update helper
+const statusForm = useForm({ status: props.invoice.status });
+const changeStatus = (newStatus) => {
+    statusForm.status = newStatus;
+    statusForm.patch(route('invoices.status', props.invoice.id), {
+        preserveScroll: true,
+    });
+}; */
 
 // --- Modals & Forms ---
 const showAdjustModal = ref(false);
 const showDisputeModal = ref(false);
 const showReviseModal = ref(false);
+const showEditModal = ref(false);
 
 const adjustForm = useForm({
     discretionary_amount: Math.abs(Number(props.invoice.discretionary_adjustment || 0)) || '',
@@ -234,6 +283,29 @@ const submitRevise = () => {
         },
     });
 };
+
+// Direct Edit Modal Form (Draft / For Sending only)
+const editForm = useForm({
+    issue_date: props.invoice.issue_date?.slice(0, 10) || '',
+    due_date: props.invoice.due_date?.slice(0, 10) || '',
+    billing_contact_person: props.invoice.billing_contact_person || '',
+    billing_address: props.invoice.billing_address || '',
+    summary_text: props.invoice.summary_text || '',
+    services_list: [...(props.invoice.services_list || [])],
+    remarks: props.invoice.remarks || '',
+});
+
+const addServiceLine = () => editForm.services_list.push('');
+const removeServiceLine = (index) => editForm.services_list.splice(index, 1);
+
+const submitEdit = () => {
+    editForm.patch(route('invoices.update', props.invoice.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showEditModal.value = false;
+        },
+    });
+};
 </script>
 
 <template>
@@ -255,14 +327,30 @@ const submitRevise = () => {
                     </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <!-- <button
-                        v-if="canModifyInvoice && isHourly"
+                    <!-- // Status Dropdown (Partners only, locked when Superseded) 
+                    <select
+                        v-if="isPartner && invoice.status !== 'Superseded'"
+                        :value="invoice.status"
+                        @change="changeStatus($event.target.value)"
+                        class="rounded border-slate-300 text-xs font-semibold text-slate-700 py-2 pr-7 shadow-sm">
+                        <option value="Draft">Draft</option>
+                        <option value="For Sending">For Sending</option>
+                        <option value="Sent">Sent</option>
+                        <option value="Partially Paid">Partially Paid</option>
+                        <option value="Paid">Paid</option>
+                        <option value="Disputed">Disputed</option>
+                    </select> -->
+
+                    <!-- Direct Edit Button (Draft / For Sending only) -->
+                    <button
+                        v-if="canDirectEdit"
                         type="button"
-                        @click="showAdjustModal = true"
-                        class="inline-flex items-center bg-white border border-slate-300 text-slate-700 px-3.5 py-2 rounded text-sm font-semibold hover:bg-slate-50 transition shadow-sm"
+                        @click="showEditModal = true"
+                        class="inline-flex items-center bg-indigo-600 text-white px-3.5 py-2 rounded text-sm font-semibold hover:bg-indigo-700 transition shadow-sm"
                     >
-                        {{ isPriority ? 'Surcharge' : 'Discretionary Discount' }}
-                    </button> -->
+                        Edit Bill
+                    </button>
+
                     <button
                         v-if="canModifyInvoice"
                         type="button"
@@ -280,7 +368,7 @@ const submitRevise = () => {
                         Mark Disputed
                     </button>
                     <button
-                        v-if="canModifyInvoice"
+                        v-if="canRevise"
                         type="button"
                         @click="showReviseModal = true"
                         class="inline-flex items-center bg-rose-600 text-white px-3.5 py-2 rounded text-sm font-semibold hover:bg-rose-700 transition shadow-sm"
@@ -288,7 +376,7 @@ const submitRevise = () => {
                         Revise Bill
                     </button>
                     <a
-                        :href="route('invoices.download', invoice.id)"
+                        :href="pdfDownloadUrl"
                         class="inline-flex items-center bg-slate-800 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-slate-700 transition shadow-sm"
                     >
                         Download PDF
@@ -359,7 +447,53 @@ const submitRevise = () => {
                     </div>
                 </div>
 
-                <!-- Printable Invoice Document -->
+                <!-- Print Format Selector Bar (Hidden on Print) -->
+                <div class="print:hidden bg-white border border-slate-200 rounded-lg p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 text-xs">
+                    <div class="flex flex-wrap items-center gap-4">
+                        <span class="font-bold text-slate-700 uppercase tracking-wider">Print Format:</span>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" v-model="printOptions.show_summary" class="rounded border-slate-300" />
+                            <span>Summary</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" v-model="printOptions.show_period" class="rounded border-slate-300" />
+                            <span>Period Covered</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" v-model="printOptions.show_services" class="rounded border-slate-300" />
+                            <span>Services List</span>
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                            <input type="checkbox" v-model="printOptions.show_time_entries" class="rounded border-slate-300" />
+                            <span>Time Entries</span>
+                        </label>
+                        <label
+                            v-if="printOptions.show_time_entries && !isPriority"
+                            class="inline-flex items-center gap-1.5 cursor-pointer text-slate-600"
+                        >
+                            <input type="checkbox" v-model="printOptions.show_hours_rates" class="rounded border-slate-300" />
+                            <span>Show Hours, Rate &amp; Amount</span>
+                        </label>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onclick="window.print()"
+                            class="bg-white border border-slate-300 text-slate-700 px-3 py-1.5 rounded font-semibold hover:bg-slate-50"
+                        >
+                            Print
+                        </button>
+                        <a
+                            :href="pdfDownloadUrl"
+                            class="bg-slate-800 text-white px-3 py-1.5 rounded font-semibold hover:bg-slate-700"
+                        >
+                            Download PDF
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Printable Invoice Document (Live Preview) -->
                 <div class="bg-white p-10 shadow-sm rounded-lg border border-slate-200 space-y-8 print:shadow-none print:border-none print:p-0">
                     <!-- Firm Letterhead & Invoice Header Table -->
                     <table class="w-full border-collapse">
@@ -380,19 +514,24 @@ const submitRevise = () => {
                                 <div class="text-xl font-bold uppercase text-slate-900 tracking-wide mb-1">
                                     {{ isSpecialBilling ? 'STATEMENT OF ACCOUNT' : 'INVOICE' }}
                                 </div>
+                                <div
+                                    v-if="invoice.status"
+                                    :class="statusBadgeClass"
+                                    class="inline-block px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded mb-2 border border-current/20"
+                                >
+                                    STATUS: {{ invoice.status }}
+                                </div>
                                 <div class="text-xs text-slate-500 leading-relaxed">
-                                    <div class="text-xs text-slate-500 leading-relaxed">
-                                        <strong>Invoice No:</strong> {{ invoice.invoice_number }}<br>
-                                        <template v-if="invoice.parent_invoice">
-                                            <span class="text-slate-800">
-                                                <strong>Note:</strong> This supersedes Invoice No. {{ invoice.parent_invoice.invoice_number }}
-                                                ({{ formatLongDate(invoice.parent_invoice.issue_date) }})
-                                            </span><br>
-                                        </template>
-                                        <strong>Date:</strong> {{ formatLongDate(invoice.issue_date) }}<br>
-                                        <strong>Due Date:</strong> {{ formatLongDate(invoice.due_date) }}<br>
-                                        <strong>Currency:</strong> {{ currency }}
-                                    </div>
+                                    <strong>Invoice No:</strong> {{ invoice.invoice_number }}<br>
+                                    <template v-if="invoice.parent_invoice">
+                                        <span class="text-slate-800">
+                                            <strong>Note:</strong> This supersedes Invoice No. {{ invoice.parent_invoice.invoice_number }}
+                                            ({{ formatLongDate(invoice.parent_invoice.issue_date) }})
+                                        </span><br>
+                                    </template>
+                                    <strong>Date:</strong> {{ formatLongDate(invoice.issue_date) }}<br>
+                                    <strong>Due Date:</strong> {{ formatLongDate(invoice.due_date) }}<br>
+                                    <strong>Currency:</strong> {{ currency }}
                                 </div>
                             </td>
                         </tr>
@@ -434,6 +573,13 @@ const submitRevise = () => {
                                     <span v-if="invoice.matter?.case_number">{{ invoice.matter.case_number }}</span>
                                 </td>
                             </tr>
+                            <!-- Period Covered (Live Preview Toggle) -->
+                            <tr v-if="printOptions.show_period && (invoice.period_start || invoice.period_end)">
+                                <td class="font-bold text-slate-700 py-1">PERIOD COVERED:</td>
+                                <td class="text-slate-800 py-1 font-semibold" colspan="3">
+                                    {{ formatLongDate(invoice.period_start) }} &ndash; {{ formatLongDate(invoice.period_end) }}
+                                </td>
+                            </tr>
                         </table>
                     </div>
 
@@ -447,7 +593,6 @@ const submitRevise = () => {
                                 <td class="font-bold text-slate-700 py-1" style="width: 20%;">FIXED FEE AMOUNT:</td>
                                 <td class="text-slate-800 py-1" style="width: 30%;">{{ formatCurrency(invoice.matter?.fixed_fee_amount) }}</td>
                             </tr>
-
                             <tr v-if="isContingency">
                                 <td class="font-bold text-slate-700 py-1" style="width: 20%;">BILLING TYPE:</td>
                                 <td class="text-slate-800 py-1" style="width: 30%;">Contingency</td>
@@ -459,6 +604,28 @@ const submitRevise = () => {
                                 <td class="text-slate-800 py-1" colspan="3">{{ formatCurrency(invoice.matter?.settlement_judgment) }}</td>
                             </tr>
                         </table>
+                    </div>
+
+                    <!-- Format A: Summary of Services Rendered (Live Preview Toggle) -->
+                    <div v-if="printOptions.show_summary && invoice.summary_text">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                            Summary of Services Rendered
+                        </h4>
+                        <div class="bg-slate-50 border border-slate-200 p-4 rounded-md text-xs text-slate-700 whitespace-pre-line">
+                            {{ invoice.summary_text }}
+                        </div>
+                    </div>
+
+                    <!-- Format C: Services Rendered List without Time Entries (Live Preview Toggle) -->
+                    <div v-if="printOptions.show_services && invoice.services_list?.length">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                            Services Rendered
+                        </h4>
+                        <ul class="list-disc list-inside bg-slate-50 border border-slate-200 p-4 rounded-md text-xs text-slate-700 space-y-1">
+                            <li v-for="(service, idx) in invoice.services_list" :key="idx">
+                                {{ service }}
+                            </li>
+                        </ul>
                     </div>
 
                     <!-- SPECIAL BILLING ITEMS TABLE -->
@@ -497,10 +664,10 @@ const submitRevise = () => {
                         </div>
                     </div>
 
-                    <!-- REGULAR MATTER TIME ENTRIES TABLE -->
-                    <div v-else>
+                    <!-- Format B: REGULAR MATTER TIME ENTRIES TABLE (Live Preview Toggle) -->
+                    <div v-else-if="printOptions.show_time_entries && invoice.time_entries?.length">
                         <h4 class="text-xs font-bold uppercase tracking-wider text-slate-600 mb-3">
-                            Professional Services Rendered ({{ currency }})
+                            Detailed Time Entries ({{ currency }})
                         </h4>
 
                         <div class="overflow-x-auto border border-slate-200 rounded-md">
@@ -508,11 +675,13 @@ const submitRevise = () => {
                                 <thead>
                                     <tr class="bg-slate-900 text-white uppercase tracking-wider">
                                         <th class="py-2.5 px-3" style="width: 12%;">Date</th>
-                                        <th class="py-2.5 px-3" style="width: 15%;">Timekeeper</th>
-                                        <th class="py-2.5 px-3" :style="{ width: showRatesAndAmounts ? '43%' : '63%' }">Description of Services</th>
-                                        <th class="py-2.5 px-3 text-center" style="width: 10%;">Hours</th>
-                                        <th v-if="showRatesAndAmounts" class="py-2.5 px-3 text-right" style="width: 10%;">Rate</th>
-                                        <th v-if="showRatesAndAmounts" class="py-2.5 px-3 text-right" style="width: 10%;">Amount</th>
+                                        <th class="py-2.5 px-3" style="width: 16%;">Timekeeper</th>
+                                        <th class="py-2.5 px-3" :style="{ width: showHoursRatesColumns ? '42%' : '72%' }">
+                                            Description of Services
+                                        </th>
+                                        <th v-if="showHoursRatesColumns" class="py-2.5 px-3 text-center" style="width: 8%;">Hours</th>
+                                        <th v-if="showHoursRatesColumns" class="py-2.5 px-3 text-right" style="width: 11%;">Rate</th>
+                                        <th v-if="showHoursRatesColumns" class="py-2.5 px-3 text-right" style="width: 11%;">Amount</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200">
@@ -520,9 +689,15 @@ const submitRevise = () => {
                                         <td class="py-2.5 px-3 text-slate-600">{{ formatShortDate(entry.start_time || entry.date) }}</td>
                                         <td class="py-2.5 px-3 font-bold text-slate-800">{{ entry.user?.name || 'Lawyer' }}</td>
                                         <td class="py-2.5 px-3 text-slate-600">{{ entry.formatted_description || entry.description }}</td>
-                                        <td class="py-2.5 px-3 text-center text-slate-600">{{ Number(entry.approved_hours ?? entry.hours).toFixed(2) }}</td>
-                                        <td v-if="showRatesAndAmounts" class="py-2.5 px-3 text-right text-slate-600">{{ formatCurrency(entry.hourly_rate) }}</td>
-                                        <td v-if="showRatesAndAmounts" class="py-2.5 px-3 text-right font-bold text-slate-900">{{ formatCurrency(entryLineAmount(entry)) }}</td>
+                                        <td v-if="showHoursRatesColumns" class="py-2.5 px-3 text-center text-slate-600">
+                                            {{ Number(entry.approved_hours ?? entry.hours).toFixed(2) }}
+                                        </td>
+                                        <td v-if="showHoursRatesColumns" class="py-2.5 px-3 text-right text-slate-600">
+                                            {{ formatCurrency(entry.hourly_rate) }}
+                                        </td>
+                                        <td v-if="showHoursRatesColumns" class="py-2.5 px-3 text-right font-bold text-slate-900">
+                                            {{ formatCurrency(entryLineAmount(entry)) }}
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -587,18 +762,6 @@ const submitRevise = () => {
                                     </tr>
                                 </template>
 
-                                <!-- Fixed Rate / Contingency / Special Billing
-                                <template v-else>
-                                    <tr>
-                                        <td class="p-2.5 text-slate-600 border-b border-slate-200">
-                                            <strong>Our Fees:</strong>
-                                        </td>
-                                        <td class="p-2.5 text-right font-bold text-slate-900 border-b border-slate-200">
-                                            {{ formatCurrency(netFees) }}
-                                        </td>
-                                    </tr>
-                                </template> -->
-
                                 <!-- Fixed Rate / Contingency / Special Billing -->
                                 <template v-else>
                                     <tr>
@@ -647,7 +810,7 @@ const submitRevise = () => {
                     <!-- Remarks / Payment Instructions -->
                     <div v-if="invoice.remarks" class="text-xs text-slate-700 mt-6 pt-4 border-t border-slate-200">
                         <strong class="text-slate-900">Remarks / Payment Instructions:</strong><br>
-                        <p class="mt-1 text-slate-600">{{ invoice.remarks }}</p>
+                        <p class="mt-1 text-slate-600 whitespace-pre-line">{{ invoice.remarks }}</p>
                     </div>
 
                     <!-- Footer Check Payment Notice -->
@@ -780,29 +943,6 @@ const submitRevise = () => {
                         </div>
                     </div>
 
-                    <!-- <div v-if="isHourly" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1">
-                                {{ isPriority ? `Revised Surcharge (${currency})` : `Discretionary Discount (${currency})` }}
-                            </label>
-                            <input
-                                v-model="reviseForm.discretionary_amount"
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                class="w-full rounded-md border-slate-300 text-sm"
-                            />
-                        </div>
-                        <div v-if="!isPriority">
-                            <label class="block text-xs font-bold text-slate-700 mb-1">Discount Note (Optional)</label>
-                            <input
-                                v-model="reviseForm.adjustment_remarks"
-                                type="text"
-                                class="w-full rounded-md border-slate-300 text-sm"
-                            />
-                        </div>
-                    </div> -->
-
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">
@@ -843,6 +983,121 @@ const submitRevise = () => {
                         </button>
                         <button type="submit" :disabled="reviseForm.processing" class="bg-rose-600 text-white px-4 py-1.5 rounded text-xs font-semibold">
                             Generate Revised Invoice
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- 4. Edit Bill Modal (Draft / For Sending only) -->
+        <div v-if="showEditModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:hidden">
+            <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Edit Bill ({{ invoice.invoice_number }})</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Editable while in <strong>Draft</strong> or <strong>For Sending</strong>. Period covered and time entries are system-generated and read-only.
+                        </p>
+                    </div>
+                    <button type="button" @click="showEditModal = false" class="text-slate-400 hover:text-slate-600 text-lg leading-none">&times;</button>
+                </div>
+
+                <form @submit.prevent="submitEdit" class="space-y-4">
+                    <!-- Read-only System-Generated Period -->
+                    <div v-if="invoice.period_start || invoice.period_end" class="bg-slate-50 border border-slate-200 rounded p-3 text-xs text-slate-600">
+                        <span class="font-bold text-slate-700 uppercase">Period Covered (System-Generated):</span>
+                        {{ formatLongDate(invoice.period_start) }} &ndash; {{ formatLongDate(invoice.period_end) }}
+                    </div>
+
+                    <!-- Dates -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Issue Date</label>
+                            <input v-model="editForm.issue_date" type="date" required class="w-full rounded-md border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Due Date</label>
+                            <input v-model="editForm.due_date" type="date" required class="w-full rounded-md border-slate-300 text-sm" />
+                        </div>
+                    </div>
+
+                    <!-- Billing Contact & Address -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Attention / Contact Person</label>
+                            <input v-model="editForm.billing_contact_person" type="text" class="w-full rounded-md border-slate-300 text-sm" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Billing Address</label>
+                            <textarea v-model="editForm.billing_address" rows="2" class="w-full rounded-md border-slate-300 text-sm" />
+                        </div>
+                    </div>
+
+                    <!-- Summary Text Box (Editable) -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Summary of Services Rendered</label>
+                        <textarea
+                            v-model="editForm.summary_text"
+                            rows="3"
+                            placeholder="High-level summary of work performed..."
+                            class="w-full rounded-md border-slate-300 text-sm"
+                        />
+                    </div>
+
+                    <!-- Services List (Editable Lines) -->
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block text-xs font-bold text-slate-700">Services Rendered List (without time entries)</label>
+                            <button
+                                type="button"
+                                @click="addServiceLine"
+                                class="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                            >
+                                + Add Line
+                            </button>
+                        </div>
+                        <div class="space-y-2">
+                            <div
+                                v-for="(line, index) in editForm.services_list"
+                                :key="index"
+                                class="flex items-center gap-2"
+                            >
+                                <input
+                                    v-model="editForm.services_list[index]"
+                                    type="text"
+                                    placeholder="Describe service rendered..."
+                                    class="flex-1 rounded-md border-slate-300 text-sm"
+                                />
+                                <button
+                                    type="button"
+                                    @click="removeServiceLine(index)"
+                                    class="text-rose-500 hover:text-rose-700 text-xs font-semibold px-2 py-1"
+                                >
+                                    Remove
+                                </button>
+                            </div>
+                            <p v-if="!editForm.services_list.length" class="text-xs text-slate-400 italic">
+                                No service lines yet. Click "+ Add Line" to add one.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Remarks -->
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Remarks / Payment Instructions</label>
+                        <textarea v-model="editForm.remarks" rows="2" class="w-full rounded-md border-slate-300 text-sm" />
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                        <button type="button" @click="showEditModal = false" class="px-3 py-1.5 text-xs font-semibold text-slate-600">
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            :disabled="editForm.processing"
+                            class="bg-indigo-600 text-white px-4 py-1.5 rounded text-xs font-semibold hover:bg-indigo-700"
+                        >
+                            Save Changes
                         </button>
                     </div>
                 </form>

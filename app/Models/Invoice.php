@@ -32,6 +32,11 @@ class Invoice extends Model
         'currency',
         'billing_source',
         'period_key',
+        'period_start',
+        'period_end',
+        'summary_text',
+        'services_list',
+        'default_print_options',
     ];
 
     protected $casts = [
@@ -43,6 +48,11 @@ class Invoice extends Model
         'subtotal_fees' => 'decimal:2',
         'vat_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
+        'period_start' => 'date',
+        'period_end' => 'date',
+        // 'summary_text' does not need a cast (it's already a plain text/string column)
+        'services_list' => 'array',
+        'default_print_options' => 'array',
     ];
 
     public function client()
