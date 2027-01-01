@@ -222,6 +222,14 @@ const unbilledTimeEntries = computed(() =>
     )
 );
 
+const sortedTimeEntries = computed(() =>
+    [...(props.matter.time_entries || [])].sort((a, b) => {
+        const dateDiff = new Date(b.start_time) - new Date(a.start_time);
+        if (dateDiff !== 0) return dateDiff;
+        return (b.id || 0) - (a.id || 0);
+    })
+);
+
 const unapprovedHourlyCount = computed(() => {
     if (!isHourlyMatter.value) return 0;
     return unbilledTimeEntries.value.filter((e) => e.approved_hours === null).length;
@@ -634,10 +642,13 @@ const allowedNextStatuses = (current) => {
                     {{ unapprovedHourlyCount }} unbilled time {{ unapprovedHourlyCount === 1 ? 'entry awaits' : 'entries await' }} Partner approval before an invoice can be generated.
                 </div>
 
-                <div class="overflow-x-auto" v-if="matter.time_entries && matter.time_entries.length > 0">
+                <div
+                    v-if="sortedTimeEntries.length > 0"
+                    class="max-h-[34rem] overflow-y-auto overflow-x-auto border border-slate-200 rounded-md"
+                >
                     <table class="w-full text-left">
-                        <thead>
-                            <tr class="bg-slate-50 text-slate-600 text-sm">
+                        <thead class="sticky top-0 z-10 bg-slate-50 shadow-sm">
+                            <tr class="text-slate-600 text-sm">
                                 <th class="p-3">Lawyer</th>
                                 <th class="p-3">Date</th>
                                 <th class="p-3">Description</th>
@@ -648,7 +659,7 @@ const allowedNextStatuses = (current) => {
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="entry in matter.time_entries" :key="entry.id" class="border-b hover:bg-slate-50/70">
+                            <tr v-for="entry in sortedTimeEntries" :key="entry.id" class="border-b hover:bg-slate-50/70">
                                 <td class="p-3 font-medium">
                                     {{ entry.user?.name || 'Unknown User' }}
                                     <span v-if="entry.is_written_off" class="ml-1.5 inline-block px-2 py-0.5 text-[10px] font-semibold rounded bg-rose-100 text-rose-700">
