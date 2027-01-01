@@ -1,6 +1,6 @@
 <script setup>
 import { useForm, usePage } from '@inertiajs/vue3';
-import { watch, computed } from 'vue';
+import { watch, computed, ref } from 'vue';
 
 const props = defineProps({
     show: Boolean,
@@ -95,6 +95,99 @@ const closeModal = () => {
     form.reset();
     form.clearErrors();
     emit('close');
+    selectedTemplate.value = '';
+};
+
+const selectedTemplate = ref('');
+
+const descriptionTemplates = [
+    {
+        category: 'General & Client Communications',
+        items: [
+            'Client conference regarding case strategy, updates, and next steps.',
+            'Telephone / video conference with client regarding pending matter.',
+            'Drafted and sent email report to client on status and developments.',
+            'Reviewed client correspondence, supporting documents, and instructions.',
+            'Legal research and analysis of applicable jurisprudence and issuances.',
+            'Prepared legal opinion / memorandum.',
+        ],
+    },
+    {
+        category: 'Litigation (Civil & Criminal)',
+        items: [
+            'Prepared for and attended hearing / trial.',
+            'Attended pre-trial conference / preliminary conference.',
+            'Attended mediation / JDR proceedings.',
+            'Drafted, finalized, and filed Complaint / Answer / Counterclaim.',
+            'Drafted and filed Motion / Comment / Opposition.',
+            'Drafted and filed Judicial Affidavit / witness direct testimony.',
+            'Drafted and filed Position Paper / Memorandum / Formal Offer of Evidence.',
+            'Drafted and filed Petition for Review / Appeal / Motion for Reconsideration.',
+            'Prepared and sent Demand Letter / Notice of Claim.',
+            'Reviewed court order / resolution / decision and advised client on remedies.',
+            'Coordinated with court branch / process server regarding filing and service.',
+        ],
+    },
+    {
+        category: 'Labor & Employment (NLRC / DOLE)',
+        items: [
+            'Attended mandatory conciliation-mediation conference (SEnA / NLRC).',
+            'Drafted Notice to Explain (NTE) / Show Cause Memo and reviewed employee reply.',
+            'Drafted Notice of Decision / administrative hearing minutes.',
+            'Drafted and filed Position Paper / Reply / Rejoinder before the Labor Arbiter.',
+            'Reviewed employment contract / CBA / company policy and recommended revisions.',
+            'Prepared Memorandum of Appeal before the NLRC.',
+        ],
+    },
+    {
+        category: 'Maritime & Seafarer Claims',
+        items: [
+            'Reviewed seafarer medical reports, POEA-SEC / DMW-SEC provisions, and CBA terms.',
+            'Attended conference with manning agency / P&I club correspondent.',
+            'Drafted Position Paper / defense submission on disability or death claim.',
+            'Reviewed settlement proposal and prepared Release, Waiver, and Quitclaim.',
+            'Attended NCMB / voluntary arbitration conference.',
+        ],
+    },
+    {
+        category: 'Corporate, Commercial & Real Estate',
+        items: [
+            'Reviewed, revised, and commented on contract / agreement.',
+            'Drafted Board Resolution / Secretary’s Certificate.',
+            'Prepared General Information Sheet (GIS) and SEC reportorial filings.',
+            'Reviewed corporate housekeeping records, Articles of Incorporation, and By-Laws.',
+            'Drafted Deed of Sale / Lease Agreement / Memorandum of Agreement.',
+            'Reviewed Transfer Certificate of Title (TCT/CCT) and conducted due diligence.',
+            'Coordinated with Registry of Deeds / LGU / BIR regarding transfer and registration.',
+        ],
+    },
+    {
+        category: 'Intellectual Property & Regulatory / Tax',
+        items: [
+            'Conducted trademark / prior art search and advised on registrability.',
+            'Prepared and filed trademark / patent / copyright application with IPOPHL.',
+            'Drafted Response to Office Action / Registrability Report.',
+            'Drafted Notice of Opposition / Verified Answer in IPOPHL inter partes case.',
+            'Reviewed BIR Letter of Authority (LOA) / PAN / FAN and drafted protest letter.',
+            'Attended meeting / hearing with regulatory agency (SEC / BIR / IPOPHL / BSP).',
+        ],
+    },
+];
+
+const applyTemplate = () => {
+    if (!selectedTemplate.value) return;
+
+    const current = (form.description || '').trim();
+    if (!current) {
+        form.description = selectedTemplate.value;
+    } else {
+        // Append cleanly on a new line or after a semicolon
+        const separator = current.endsWith('.') || current.endsWith(';') ? ' ' : '; ';
+        form.description = `${current}${separator}${selectedTemplate.value}`;
+    }
+
+    // Reset dropdown so the user can immediately pick another phrase if desired
+    selectedTemplate.value = '';
 };
 </script>
 
@@ -124,8 +217,41 @@ const closeModal = () => {
                     </div>
 
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 mb-1">Work Description *</label>
-                        <textarea v-model="form.description" rows="3" class="w-full rounded-md border-slate-300 shadow-sm" required></textarea>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-sm font-semibold text-slate-700">Work Description *</label>
+                            <span class="text-[11px] text-slate-400">Pick a template to insert, then edit as needed</span>
+                        </div>
+
+                        <!-- Quick-Insert Template Dropdown -->
+                        <select
+                            v-model="selectedTemplate"
+                            @change="applyTemplate"
+                            class="w-full mb-2 rounded-md border-slate-300 bg-slate-50 text-xs text-slate-700 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                        >
+                            <option value="">+ Insert standard description template...</option>
+                            <optgroup
+                                v-for="group in descriptionTemplates"
+                                :key="group.category"
+                                :label="group.category"
+                            >
+                                <option
+                                    v-for="item in group.items"
+                                    :key="item"
+                                    :value="item"
+                                >
+                                    {{ item }}
+                                </option>
+                            </optgroup>
+                        </select>
+
+                        <!-- Editable Textarea -->
+                        <textarea
+                            v-model="form.description"
+                            rows="3"
+                            placeholder="Type directly or insert from the template dropdown above..."
+                            class="w-full rounded-md border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500"
+                            required
+                        ></textarea>
                         <div v-if="form.errors.description" class="text-red-500 text-xs mt-1">{{ form.errors.description }}</div>
                     </div>
 
